@@ -694,6 +694,21 @@ class Engine:
                             user_hint="如确需负值，请编辑该字段并勾选「允许负数」；否则请调整公式")
         return result
 
+    @staticmethod
+    def _range_error(field):
+        return CellError("FORMULA_RANGE",
+                         f"字段「{field['name']}」的计算结果无法按显示位数输出",
+                         hint="结果数值过大或位数过多，请缩小公式的取值范围",
+                         user_message=f"字段「{field['name']}」的计算结果无法按显示位数输出",
+                         user_hint="结果数值过大或位数过多，请缩小公式的取值范围")
+
+    def _safe_normalize(self, field, result):
+        """内部引用与显示共用同一条规范化及字段级错误边界。"""
+        try:
+            return _normalize(field, result)
+        except (DecimalException, ArithmeticError, OverflowError, ValueError):
+            raise self._range_error(field)
+
     def _calculate(self, context):
         """返回内部 Decimal 值 {(uid): Decimal} 与错误，供聚合复用。"""
         values, errors = {}, {}
@@ -715,7 +730,7 @@ class Engine:
             try:
                 result = self._evaluate(
                     self.parsed[uid], values, errors, systems, field, skus=skus)
-                values[uid] = _normalize(field, result)
+                values[uid] = self._safe_normalize(field, result)
             except CellError as exc:
                 errors[uid] = exc.payload
         return values, errors
@@ -730,14 +745,12 @@ class Engine:
         量化与浮点转换都在这层出错边界内：两者都可能抛出 DecimalException
         （如结果位数超出上下文精度），若不拦住，一个字段就能让整个 SKU 列表/详情查询失败。"""
         try:
-            normalized = _normalize(field, result)
+            normalized = self._safe_normalize(field, result)
             return normalized, display_text(field, normalized), display_number(field, normalized)
+        except CellError:
+            raise
         except (DecimalException, ArithmeticError, OverflowError, ValueError):
-            raise CellError("FORMULA_RANGE",
-                            f"字段「{field['name']}」的计算结果无法按显示位数输出",
-                            hint="结果数值过大或位数过多，请缩小公式的取值范围",
-                            user_message=f"字段「{field['name']}」的计算结果无法按显示位数输出",
-                            user_hint="结果数值过大或位数过多，请缩小公式的取值范围")
+            raise self._range_error(field)
 
     def compute(self, context):
         """context: {"qty": int, "stored": {字段 uid: 编码值}}；

@@ -57,11 +57,14 @@ def catalog(conn):
         "WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type,name")]
 
 
-def _template(script, alter=False):
+def _template(script, alter=False, migrate_from=None):
     with closing(sqlite3.connect(":memory:")) as conn:
         conn.executescript(script)
         if alter:
             conn.execute("ALTER TABLE custom_fields ADD COLUMN formula_json TEXT")
+        if migrate_from is not None:
+            conn.execute(f"PRAGMA user_version = {migrate_from}")
+            migrate_connection(conn)
         return catalog(conn)
 
 
@@ -71,17 +74,21 @@ def expected(kind):
 
 
 def _known_catalogs(kind):
-    """允许出现的 catalog 白名单：标准 v5/v4/v3，以及 v3 执行 ALTER 后的 v4。
+    """允许出现的 catalog 白名单：标准 v5/v4/v3、v3 执行 ALTER 后的 v4，
+    以及旧结构经过权威迁移入口生成的 v5。
 
     SQLite 会把 ADD COLUMN 后的建表语句按原文本重新保存，所以「v3 + ALTER」与
     「直接建 v4」的 SQL 文本不同。两者都是合法结构，不能只认其中一种，也不能
-    放宽成忽略 CHECK、外键等细节的松散比较。
+    放宽成忽略 CHECK、外键等细节的松散比较。v4→v5 会重命名临时表，最终建表 SQL
+    带有 SQLite 自动添加的引号，也需要与新建 v5 分开作为确定的结构模板。
     """
     if kind == "index":
         return [_template(schema.INDEX_DDL)]
     return [_template(schema.SHOP_DDL), _template(schema.SHOP_DDL_V4),
             _template(schema.SHOP_DDL_V3),
-            _template(schema.SHOP_DDL_V3, alter=True)]
+            _template(schema.SHOP_DDL_V3, alter=True),
+            _template(schema.SHOP_DDL_V4, migrate_from=4),
+            _template(schema.SHOP_DDL_V3, migrate_from=3)]
 
 
 def strip_comments(sql):
