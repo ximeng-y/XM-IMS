@@ -36,3 +36,11 @@ body[data-page="fields"] .table-scroll th:nth-child(4) { width: 14rem; }
 body[data-page="fields"] .table-scroll th:nth-child(6) { width: 6rem; }
 body[data-page="fields"] .table-scroll th:nth-child(7) { width: 6rem; }
 body[data-page="fields"] .table-scroll th:nth-child(8) { width: 15rem; }
+
+/* 属性归属切换保留 Pico 组合控件的等宽布局，只在两个按钮之间留出空隙。 */
+body[data-page="fields"] .segmented {
+  gap: .5rem;
+}
+body[data-page="fields"] .segmented > [type="button"]:not(:first-child) {
+  margin-left: 0;
+}
