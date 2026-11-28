@@ -73,7 +73,7 @@ STYLES = {
     "css/components/right-sidebar": ("/static/css/components/right-sidebar.css", 1),
     "css/components/column-settings": ("/static/css/components/column-settings.css", 2),
     "css/components/progress-view": ("/static/css/components/progress-view.css", 1),
-    "css/pages/catalog": ("/static/css/pages/catalog.css", 3),
+    "css/pages/catalog": ("/static/css/pages/catalog.css", 4),
     "css/pages/inventory": ("/static/css/pages/inventory.css", 3),
     "css/pages/movements": ("/static/css/pages/movements.css", 1),
     "css/pages/overview": ("/static/css/pages/overview.css", 1),
