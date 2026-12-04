@@ -440,16 +440,24 @@ function openCreateItemForSpu(spuId) {
   });
 }
 
-// 删除前取目标单品。SKU 明细按需加载，缓存只覆盖已展开的组，不能拿本地数据查找，
-// 改为按行上的标识向单品接口取一次；取不到说明该单品已不在，按删除失败的既有文案处理。
-async function loadItemForDelete(itemRef) {
+// 右键操作前取目标单品。SKU 明细按需加载，缓存只覆盖已展开的组，不能拿本地数据查找，
+// 改为按行上的标识向单品接口取一次；取不到说明该单品已不在，按操作失败的既有文案处理。
+async function loadItemForAction(itemRef) {
   try {
     return await XM.get(`/items/${encodeURIComponent(itemRef)}`);
   } catch (e) {
-    console.info("[inventory] 取删除目标失败", itemRef, e);
+    console.info("[inventory] 取单品失败", itemRef, e);
     UI.fail("该单品可能已被删除，请刷新页面后重试");
     return null;
   }
+}
+
+// 编辑单品：与单品页「编辑」按钮同一小窗，改名 / 换挂 SPU / 改字段值后刷新列表
+function editItemFlow(item) {
+  ItemForm.openEditItem({
+    item, fields: skuFieldsMeta, spus: spusList,
+    onSaved: afterWrite, onSpusChanged: applySpus,
+  });
 }
 
 // 删除单品：与单品页同一口径，仅从未产生过流水的 SKU 可删
@@ -489,6 +497,11 @@ function bindContextMenu() {
     const sku = e.target.closest("tr.sku-sub-row[data-item]");
     if (sku) {
       ContextMenu.open(e, [
+        { label: "编辑",
+          onClick: async () => {
+            const it = await loadItemForAction(sku.dataset.item);
+            if (it) editItemFlow(it);
+          } },
         { label: "入库", onClick: () => OpsForm.open("in", { itemRef: sku.dataset.item, onDone: afterWrite }) },
         { label: "出库", onClick: () => OpsForm.open("out", { itemRef: sku.dataset.item, onDone: afterWrite }) },
         { label: "盘点调整", onClick: () => OpsForm.open("adjust", { itemRef: sku.dataset.item, onDone: afterWrite }) },
@@ -496,7 +509,7 @@ function bindContextMenu() {
           onClick: () => openCreateItemForSpu(Number(sku.dataset.spu)) },
         { label: "删除", danger: true,
           onClick: async () => {
-            const it = await loadItemForDelete(sku.dataset.item);
+            const it = await loadItemForAction(sku.dataset.item);
             if (it) void deleteItemFlow(it);
           } },
       ]);
