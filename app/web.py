@@ -47,7 +47,7 @@ MODULES = {
     "xm/components/dependency-install": ("/static/js/components/dependency-install.js", 2),
     "xm/components/backup-tools": ("/static/js/components/backup-tools.js", 3),
     "xm/pages/overview": ("/static/js/pages/overview.js", 9),
-    "xm/pages/inventory": ("/static/js/pages/inventory.js", 21),
+    "xm/pages/inventory": ("/static/js/pages/inventory.js", 22),
     "xm/pages/inventory-data": ("/static/js/pages/inventory-data.js", 1),
     "xm/pages/inventory-viewport": ("/static/js/pages/inventory-viewport.js", 1),
     "xm/pages/items": ("/static/js/pages/items.js", 16),
