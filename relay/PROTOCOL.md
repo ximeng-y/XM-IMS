@@ -30,7 +30,7 @@ origin，支持域名或 IP、HTTP 或 HTTPS、可选端口。`public_url` 只�
 
 | HTTP | code | 含义 |
 |---|---|---|
-| 400 | `BAD_REQUEST` | JSON、字段、base64 或头部格式不合法 |
+| 400 | `BAD_REQUEST` | JSON、字段、base64 或头部格式不合法（含头部无法写出） |
 | 400 | `PROTOCOL_VERSION_UNSUPPORTED` | 协议版本不是 1 |
 | 401 | `KEY_REJECTED` | 握手 body 中的 Key 不正确 |
 | 401 | `SESSION_INVALID` | 缺少或无效的会话 token |
@@ -188,7 +188,14 @@ origin，支持域名或 IP、HTTP 或 HTTPS、可选端口。`public_url` 只�
 Cookie、Origin、重复的 `Set-Cookie`（不转字典、不逗号拼接）、`Location`、
 `Content-Type`、`Content-Encoding` 等端到端头。
 
-### 5.3 长度与 body
+### 5.3 头部可写出
+
+- 头部名称与值都必须是可写出的 HTTP 头部文本：服务端按 latin-1 严格编码写出，
+  因此不接受含非 latin-1 字符的名称或值（例如中文值）。
+- 该检查在 `results` 整批校验阶段完成，任一条不可写出即整批返回 400，不会出现
+  响应写到一半才失败、浏览器拿不到响应的情况。
+
+### 5.4 长度与 body
 
 - 普通响应按实际 body 重新生成 `Content-Length`。
 - `HEAD` 与 `304` 保留资源长度元信息或省略，不自动填零。

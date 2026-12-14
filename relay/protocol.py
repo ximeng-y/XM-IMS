@@ -132,8 +132,21 @@ def filter_response_headers(headers):
     return result
 
 
+def _is_writable_header_text(text):
+    """HTTP 写出层按 latin-1 严格编码头部；无法编码的名称或值发不出去。"""
+    try:
+        text.encode("latin-1")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def validate_headers(value):
-    """校验二维 [name, value] 列表，拒绝换行与非法名称，防止头部注入。"""
+    """校验二维 [name, value] 列表，拒绝换行与非法名称，防止头部注入。
+
+    同时要求名称与值可按 latin-1 写出：这一约束由 HTTP 适配层的实际编码方式
+    决定，在整批提交前拒绝，避免响应写出一半才失败。
+    """
     if not isinstance(value, list):
         raise RelayError(BAD_REQUEST, "headers 必须是二维列表")
     result = []
@@ -147,8 +160,12 @@ def validate_headers(value):
             raise RelayError(BAD_REQUEST, "header 值必须是字符串")
         if "\r" in name or "\n" in name or ":" in name:
             raise RelayError(BAD_REQUEST, "header 名称包含非法字符")
+        if not _is_writable_header_text(name):
+            raise RelayError(BAD_REQUEST, "header 名称无法按 latin-1 写出")
         if "\r" in header_value or "\n" in header_value:
             raise RelayError(BAD_REQUEST, "header 值包含非法字符")
+        if not _is_writable_header_text(header_value):
+            raise RelayError(BAD_REQUEST, "header 值无法按 latin-1 写出")
         result.append([name, header_value])
     return result
 
