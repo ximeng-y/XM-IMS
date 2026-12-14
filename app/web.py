@@ -22,7 +22,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 MODULES = {
     "xm/api": ("/static/js/api.js", 6),
     "xm/ui": ("/static/js/ui.js", 22),
-    "xm/auth": ("/static/js/runtime/auth.js", 2),
+    "xm/auth": ("/static/js/runtime/auth.js", 3),
     "xm/shop-context": ("/static/js/runtime/shop-context.js", 1),
     "xm/sync": ("/static/js/sync-common.js", 8),
     "xm/update": ("/static/js/update.js", 8),

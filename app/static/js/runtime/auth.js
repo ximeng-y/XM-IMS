@@ -95,9 +95,11 @@ async function logout(request) {
   location.assign(LOGIN_PATH);
 }
 
-/** 登录成功后的跳转目标：只接受站内路径。
+/** 登录成功后的跳转目标：只接受站内地址。
     按浏览器真实跳转规则解析后比较 origin，反斜杠、协议相对写法与默认端口都按
-    同一规则判定；只返回解析出的 pathname/search/hash，不把原串交给 location.assign。 */
+    同一规则判定。校验通过后返回完整的同源绝对地址：只回传 pathname 会让
+    `/a/..//example.com` 这类输入在规整后变成 `//example.com`，被 location.assign
+    二次解析成协议相对地址跳到站外。 */
 function nextTarget(search = location.search) {
   const next = new URLSearchParams(search).get("next") || "/";
   let url;
@@ -107,7 +109,7 @@ function nextTarget(search = location.search) {
     return "/";
   }
   if (url.origin !== location.origin) return "/";
-  return url.pathname + url.search + url.hash;
+  return url.href;
 }
 
 export const Auth = {
