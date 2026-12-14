@@ -1,13 +1,15 @@
-"""版本 tag 与 Release 衔接：构建前校验 tag，构建后向同 tag Release 挂 Setup 与 ZIP。
+"""版本 tag 与 Release 衔接：构建前校验 tag，构建后向同 tag Release 挂载三个产物。
 
 用法：
     python -B .github/scripts/release.py prepare --tag v0.1.1
     python -B .github/scripts/release.py publish --tag v0.1.1 \
         --repo ximeng-y/XM-IMS --setup <.XMTEMP/electron-windows/dist/*-Setup.exe> \
-        --zip <.XMTEMP/electron-windows/dist/*.zip>
+        --zip <.XMTEMP/electron-windows/dist/*.zip> \
+        --relay <.XMTEMP/linux-relay/dist/*-linux-relay.zip>
 
-prepare 把 version、setup_asset_path 与 zip_asset_path 写入 GITHUB_OUTPUT；
-publish 只从 GH_TOKEN 环境变量读取凭据，本脚本不导入业务应用、不启动构建。
+prepare 把 version、setup_asset_path、zip_asset_path 与 relay_asset_path 写入
+GITHUB_OUTPUT；publish 只从 GH_TOKEN 环境变量读取凭据，本脚本不导入业务应用、
+不启动构建。
 """
 import argparse
 import json
@@ -65,12 +67,17 @@ def normalized_tag(tag):
 
 
 def asset_names(version):
-    """两个资产共用这一处命名规则：Setup 负责首装与迁移，ZIP 用于软件内更新。"""
+    """两个 Windows 资产共用这一处命名规则：Setup 负责首装与迁移，ZIP 用于软件内更新。"""
     return (f"XM-IMS-{version}-win-x64-Setup.exe", f"XM-IMS-{version}-win-x64.zip")
 
 
+def relay_asset_name(version):
+    """Linux 中继服务独立命名：与 Windows 两产物分开，随同版本发布但不互相替代。"""
+    return f"XM-IMS-{version}-linux-relay.zip"
+
+
 def check_tag_version(tag):
-    """tag、APP_VERSION 与两个资产文件名共用这一处版本规则。"""
+    """tag、APP_VERSION 与资产文件名共用这一处版本规则。"""
     version = normalized_tag(tag)
     expected = app_version()
     if version != expected:
@@ -89,12 +96,15 @@ def write_output(key, value):
 def prepare(tag):
     version = check_tag_version(tag)
     setup_name, zip_name = asset_names(version)
+    relay_name = relay_asset_name(version)
     directory = PROJECT_ROOT / ".XMTEMP" / "electron-windows" / "dist"
     setup_path, zip_path = directory / setup_name, directory / zip_name
+    relay_path = PROJECT_ROOT / ".XMTEMP" / "linux-relay" / "dist" / relay_name
     write_output("version", version)
     write_output("setup_asset_path", str(setup_path))
     write_output("zip_asset_path", str(zip_path))
-    print(f"版本 {version} 与 tag {tag} 一致，产物：{setup_path}、{zip_path}")
+    write_output("relay_asset_path", str(relay_path))
+    print(f"版本 {version} 与 tag {tag} 一致，产物：{setup_path}、{zip_path}、{relay_path}")
 
 
 def split_repo(repo):
@@ -161,32 +171,36 @@ def create_draft(tag, repo, paths):
     ])
 
 
-def publish(tag, repo, setup, zip_asset):
+def publish(tag, repo, setup, zip_asset, relay):
     version = check_tag_version(tag)
     setup_name, zip_name = asset_names(version)
+    relay_name = relay_asset_name(version)
     setup_path, zip_path = Path(setup), Path(zip_asset)
+    relay_path = Path(relay)
     if setup_path.name != setup_name:
         fail(f"安装包文件名 {setup_path.name!r} 不符合产物约定 {setup_name!r}")
     if zip_path.name != zip_name:
         fail(f"更新包文件名 {zip_path.name!r} 不符合产物约定 {zip_name!r}")
-    for asset_path in (setup_path, zip_path):
+    if relay_path.name != relay_name:
+        fail(f"中继包文件名 {relay_path.name!r} 不符合产物约定 {relay_name!r}")
+    for asset_path in (setup_path, zip_path, relay_path):
         if not asset_path.is_file():
-            fail(f"产物不存在：{asset_path}（Setup 与更新包必须同时就位）")
+            fail(f"产物不存在：{asset_path}（三个产物必须同时就位）")
     token = os.environ.get("GH_TOKEN", "").strip()
     if not token:
         fail("缺少 GH_TOKEN 环境变量")
     owner, name = split_repo(repo)
     release = find_release(token, owner, name, tag)
-    paths = [setup_path, zip_path]
+    paths = [setup_path, zip_path, relay_path]
+    names = "、".join(path.name for path in paths)
     if release is None:
         create_draft(tag, repo, paths)
-        print(f"已创建草稿 Release {tag} 并挂载 {setup_path.name}、{zip_path.name}，正式发布由用户完成")
+        print(f"已创建草稿 Release {tag} 并挂载 {names}，正式发布由用户完成")
         return
     if release.get("immutable"):
         fail("该 Release 已不可变，正式发布前需要先挂齐资产，无法再补传产物")
     upload_assets(tag, repo, paths)
-    print(f"已向 Release {tag}（草稿：{bool(release.get('isDraft'))}）"
-          f"挂载 {setup_path.name}、{zip_path.name}")
+    print(f"已向 Release {tag}（草稿：{bool(release.get('isDraft'))}）挂载 {names}")
 
 
 def main(argv=None):
@@ -194,20 +208,22 @@ def main(argv=None):
     operations = parser.add_subparsers(dest="operation", required=True)
 
     prepare_parser = operations.add_parser(
-        "prepare", help="校验 tag 并输出 version/setup_asset_path/zip_asset_path")
+        "prepare", help="校验 tag 并输出 version、三个产物路径")
     prepare_parser.add_argument("--tag", required=True)
 
-    publish_parser = operations.add_parser("publish", help="向同 tag Release 挂载 Setup 与更新包")
+    publish_parser = operations.add_parser(
+        "publish", help="向同 tag Release 挂载 Setup、更新包与 Linux 中继包")
     publish_parser.add_argument("--tag", required=True)
     publish_parser.add_argument("--repo", required=True)
     publish_parser.add_argument("--setup", required=True)
     publish_parser.add_argument("--zip", required=True, dest="zip_asset")
+    publish_parser.add_argument("--relay", required=True, help="Linux 中继服务 ZIP 路径")
 
     args = parser.parse_args(argv)
     if args.operation == "prepare":
         prepare(args.tag)
     else:
-        publish(args.tag, args.repo, args.setup, args.zip_asset)
+        publish(args.tag, args.repo, args.setup, args.zip_asset, args.relay)
     return 0
 
 
