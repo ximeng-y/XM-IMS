@@ -126,7 +126,10 @@ def main(argv=None) -> int:
     else:
         from app.web_app import create_web_app as create
 
-    server = _Runner(uvicorn.Config(create(), host=_HOST, port=port, log_level="warning"),
+    # 只信任本进程自己生成的入口上下文：关闭 Uvicorn 自动代理头信任，
+    # 避免客户端用 X-Forwarded-For 伪造来源
+    server = _Runner(uvicorn.Config(create(), host=_HOST, port=port, log_level="warning",
+                                    proxy_headers=False),
                      role, port)
     threading.Thread(target=_read_stdin, args=(server, control), daemon=True).start()
     server.run()

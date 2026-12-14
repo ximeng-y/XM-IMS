@@ -6,6 +6,7 @@
 
 import { XM } from "xm/api";
 import { UI, $, $$ } from "xm/ui";
+import { Auth } from "xm/auth";
 import { ShopContext } from "xm/shop-context";
 import { createShopFlow, refreshShopChrome } from "xm/shell";
 import { SortableList } from "xm/components/sortable-list";
@@ -24,11 +25,20 @@ const ShopsPage = (() => {
 
   function cardHtml(shop) {
     const active = String(shop.id) === String(currentId());
+    const canManage = Auth.can(Auth.ACTIONS.SHOP_MANAGE);
     // 首个操作位二选一：非当前店铺显示切换按钮，当前店铺在同一槽位显示标签；
     // 槽位宽度由 CSS 固定，保证后面的「重命名」「删除」在各卡片间对齐
     const switchSlot = active
       ? `<span class="shop-current-tag">当前店铺</span>`
       : `<button type="button" class="btn-outline btn-sm" data-switch="${shop.id}">切换到此店铺</button>`;
+    // 非管理角色保留查看与切换，不显示店铺管理写入口，也不提供拖动排序
+    const manageActions = canManage
+      ? `<button type="button" class="btn-outline btn-sm" data-rename="${shop.id}">重命名</button>
+         <button type="button" class="btn-outline btn-sm btn-danger-outline" data-del="${shop.id}">删除</button>`
+      : "";
+    const handle = canManage
+      ? `<span class="shop-drag sortable-handle" title="按住拖动调整顺序" aria-hidden="true"><span></span></span>`
+      : "";
     return `
       <div class="shop-card${active ? " is-current" : ""}" data-shop="${shop.id}">
         <div class="shop-card-accent" aria-hidden="true"></div>
@@ -36,20 +46,19 @@ const ShopsPage = (() => {
           <h2 class="shop-card-name" title="${UI.esc(shop.name)}">${UI.esc(shop.name)}</h2>
           <div class="shop-card-actions">
             <span class="shop-switch-slot">${switchSlot}</span>
-            <button type="button" class="btn-outline btn-sm" data-rename="${shop.id}">重命名</button>
-            <button type="button" class="btn-outline btn-sm btn-danger-outline" data-del="${shop.id}">删除</button>
+            ${manageActions}
           </div>
         </div>
-        <span class="shop-drag sortable-handle" title="按住拖动调整顺序" aria-hidden="true">
-          <span></span>
-        </span>
+        ${handle}
       </div>`;
   }
 
   function render() {
     const box = list();
     if (!shops.length) {
-      box.innerHTML = `<div class="shop-empty">当前还没有店铺，点击「创建店铺」来创建一个吧~</div>`;
+      box.innerHTML = Auth.can(Auth.ACTIONS.SHOP_MANAGE)
+        ? `<div class="shop-empty">当前还没有店铺，点击「创建店铺」来创建一个吧~</div>`
+        : `<div class="shop-empty">当前账号还没有可访问的店铺，请联系管理员分配。</div>`;
       return;
     }
     box.innerHTML = shops.map(cardHtml).join("");
@@ -67,6 +76,8 @@ const ShopsPage = (() => {
   // 监听挂在列表容器上，卡片重渲染不需要重新绑定
   function bindSorting() {
     if (sortable) return;
+    // 无店铺管理权限时不做拖动排序：排序是本机偏好，但排序入口属于店铺管理
+    if (!Auth.can(Auth.ACTIONS.SHOP_MANAGE)) return;
     sortable = SortableList.create(list(), {
       handle: ".shop-drag",
       item: ".shop-card",
@@ -155,9 +166,14 @@ export const page = {
   shell: true, shopContext: "optional", requireSyncReady: true, autoUpdatePrompt: true,
   async init() {
     // 本页不使用 X-Shop-Id，零店铺时也必须能用
-    $("#btnCreateShop").addEventListener("click", async () => {
-      await createShopFlow();
-    });
+    const createBtn = $("#btnCreateShop");
+    if (Auth.can(Auth.ACTIONS.SHOP_MANAGE)) {
+      createBtn.addEventListener("click", async () => {
+        await createShopFlow();
+      });
+    } else {
+      createBtn.hidden = true;
+    }
     ShopsPage.load();
   },
 };

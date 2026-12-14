@@ -10,6 +10,7 @@
 环境变量：XM_NO_BROWSER=1 时不自动打开浏览器（测试用）。
 """
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -85,16 +86,18 @@ def main() -> None:
 
     env = os.environ.copy()
     env["XM_API_BASE"] = f"http://{HOST}:{backend_port}"
+    # 本次父子进程共享的内部入口秘密：只在内存与子进程环境中，不落盘、不返回网页
+    env["XM_INTERNAL_ACCESS_SECRET"] = secrets.token_hex(32)
 
     procs: list = []
     try:
         procs.append(subprocess.Popen(
             [py, "-m", "uvicorn", "app.api_app:app",
-             "--host", HOST, "--port", str(backend_port)],
+             "--host", HOST, "--port", str(backend_port), "--no-proxy-headers"],
             cwd=BASE_DIR, env=env))
         procs.append(subprocess.Popen(
             [py, "-m", "uvicorn", "app.web_app:app",
-             "--host", HOST, "--port", str(frontend_port)],
+             "--host", HOST, "--port", str(frontend_port), "--no-proxy-headers"],
             cwd=BASE_DIR, env=env))
     except OSError as e:
         print(f"无法启动子进程：{e}")

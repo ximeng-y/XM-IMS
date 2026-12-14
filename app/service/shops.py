@@ -83,12 +83,21 @@ def create_shop(name: str) -> dict:
     return {"id": shop_id, "name": name, "created_at": ts}
 
 
-def list_shops() -> dict:
+def list_shops(scope: frozenset[str] | None = None) -> dict:
+    """店铺列表；scope 为可见店铺的稳定 UID 集合，None 表示全部。
+
+    过滤在服务端完成，不依赖前端隐藏；列表只返回 id/name/created_at。
+    """
     idx = db.index_db()
     with idx.lock:
         rows = idx.conn.execute(
-            "SELECT id, name, created_at FROM shops ORDER BY id").fetchall()
-    return {"shops": [dict(r) for r in rows]}
+            "SELECT id, name, sync_uid, created_at FROM shops ORDER BY id").fetchall()
+    shops = []
+    for row in rows:
+        if scope is not None and row["sync_uid"] not in scope:
+            continue
+        shops.append({"id": row["id"], "name": row["name"], "created_at": row["created_at"]})
+    return {"shops": shops}
 
 
 def rename_shop(shop_id: int, name: str, dry_run: bool = False,

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}登录{% endblock %}
+{% block nav %}login{% endblock %}
+{% block body %}
+<main class="login-page">
+  <header>
+    <a class="brand" href="/login"><span class="logo">X</span>XM-IMS</a>
+    <h1>登录</h1>
+    <p class="muted">请使用管理员分配的账号登录。</p>
+  </header>
+  <form id="loginForm" class="login-form" novalidate>
+    <label for="loginUser">账号</label>
+    <input id="loginUser" name="username" autocomplete="username" maxlength="100" required>
+    <label for="loginPass">密码</label>
+    <input id="loginPass" name="password" type="password" autocomplete="current-password"
+           maxlength="200" required>
+    <button type="submit" id="btnLogin">登录</button>
+    <div id="loginResult" class="result-box error-box" hidden></div>
+  </form>
+</main>
+{% endblock %}

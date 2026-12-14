@@ -1,0 +1,19 @@
+/* 登录页样式：独立页面，不使用普通业务外壳 */
+
+.login-page { max-width: 26rem; margin: 4rem auto; padding: 0 1.5rem; }
+.login-page > header { margin-bottom: 2rem; }
+.login-page .brand {
+  display: inline-flex; align-items: center; gap: .6rem; margin-bottom: 1.5rem;
+  color: var(--ink); font-weight: 700; text-decoration: none;
+}
+.login-page .logo {
+  display: inline-grid; place-items: center; width: 2rem; height: 2rem;
+  background: var(--blue); color: white; border-radius: .25rem;
+}
+.login-page h1 { margin-bottom: .5rem; }
+
+.login-form { display: flex; flex-direction: column; gap: .35rem; }
+.login-form label { margin-top: .6rem; font-weight: 600; }
+.login-form button[type="submit"] { margin-top: 1.2rem; }
+.login-form .result-box { margin-top: .9rem; }
+.login-form .result-box[hidden] { display: none; }

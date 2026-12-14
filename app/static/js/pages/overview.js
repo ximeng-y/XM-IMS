@@ -3,13 +3,28 @@
 
 import { XM } from "xm/api";
 import { UI } from "xm/ui";
+import { Auth } from "xm/auth";
 import { ShopContext } from "xm/shop-context";
+
+// 快捷入口对应的操作动作；「查流水」只读，始终保留
+const QUICK_ACTIONS = {
+  "new-item": Auth.ACTIONS.SKU_CREATE,
+  in: Auth.ACTIONS.INVENTORY_IN,
+  out: Auth.ACTIONS.INVENTORY_OUT,
+  adjust: Auth.ACTIONS.INVENTORY_ADJUST,
+};
 
 export const page = {
   shell: true, shopContext: "required", requireSyncReady: true, autoUpdatePrompt: true,
   async init() {
     // 无店铺时外壳已给出提示并禁用业务按钮，这里不再发起业务查询
     if (ShopContext.currentId() === null) return;
+    // 快捷入口按能力隐藏：访客不出现任何写操作入口
+    UI.$$(".quick-actions a[href*='op=']").forEach((link) => {
+      const op = new URL(link.href, location.origin).searchParams.get("op");
+      const action = QUICK_ACTIONS[op];
+      if (action && !Auth.can(action)) link.hidden = true;
+    });
     const safe = (label, p) => p.catch((e) => { UI.apiFail(e, label); return null; });
 
     const [items, movs, spus, over] = await Promise.all([

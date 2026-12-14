@@ -20,15 +20,16 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 # 页面与组件只用稳定名互相导入，版本号集中在这里；任何文件内容有实质改动都必须更新它自己的版本，
 # 只改启动入口的版本不足以让浏览器更新已缓存的子模块。
 MODULES = {
-    "xm/api": ("/static/js/api.js", 5),
+    "xm/api": ("/static/js/api.js", 6),
     "xm/ui": ("/static/js/ui.js", 22),
+    "xm/auth": ("/static/js/runtime/auth.js", 1),
     "xm/shop-context": ("/static/js/runtime/shop-context.js", 1),
-    "xm/sync": ("/static/js/sync-common.js", 7),
+    "xm/sync": ("/static/js/sync-common.js", 8),
     "xm/update": ("/static/js/update.js", 8),
     "xm/runtime/desktop": ("/static/js/runtime/desktop.js", 2),
-    "xm/runtime/view-settings": ("/static/js/runtime/view-settings.js", 4),
+    "xm/runtime/view-settings": ("/static/js/runtime/view-settings.js", 5),
     "xm/responsive": ("/static/js/runtime/responsive.js", 3),
-    "xm/shell": ("/static/js/runtime/shell.js", 1),
+    "xm/shell": ("/static/js/runtime/shell.js", 2),
     "xm/components/context-menu": ("/static/js/components/context-menu.js", 3),
     "xm/components/local-backups": ("/static/js/components/local-backups.js", 2),
     "xm/components/delete-flow": ("/static/js/components/delete-flow.js", 2),
@@ -37,7 +38,7 @@ MODULES = {
     "xm/components/column-settings": ("/static/js/components/column-settings.js", 1),
     "xm/components/progress-view": ("/static/js/components/progress-view.js", 1),
     "xm/components/formula-editor": ("/static/js/components/formula-editor.js", 6),
-    "xm/components/item-form": ("/static/js/components/item-form.js", 14),
+    "xm/components/item-form": ("/static/js/components/item-form.js", 15),
     "xm/components/item-info": ("/static/js/components/item-info.js", 2),
     "xm/components/attribute-values-form": (
         "/static/js/components/attribute-values-form.js", 1),
@@ -46,17 +47,18 @@ MODULES = {
     "xm/components/ops-forms": ("/static/js/components/ops-forms.js", 11),
     "xm/components/dependency-install": ("/static/js/components/dependency-install.js", 2),
     "xm/components/backup-tools": ("/static/js/components/backup-tools.js", 3),
-    "xm/pages/overview": ("/static/js/pages/overview.js", 9),
-    "xm/pages/inventory": ("/static/js/pages/inventory.js", 22),
+    "xm/pages/login": ("/static/js/pages/login.js", 1),
+    "xm/pages/overview": ("/static/js/pages/overview.js", 10),
+    "xm/pages/inventory": ("/static/js/pages/inventory.js", 23),
     "xm/pages/inventory-data": ("/static/js/pages/inventory-data.js", 1),
     "xm/pages/inventory-viewport": ("/static/js/pages/inventory-viewport.js", 1),
-    "xm/pages/items": ("/static/js/pages/items.js", 16),
-    "xm/pages/spus": ("/static/js/pages/spus.js", 12),
-    "xm/pages/fields": ("/static/js/pages/fields.js", 15),
+    "xm/pages/items": ("/static/js/pages/items.js", 17),
+    "xm/pages/spus": ("/static/js/pages/spus.js", 13),
+    "xm/pages/fields": ("/static/js/pages/fields.js", 16),
     "xm/pages/movements": ("/static/js/pages/movements.js", 5),
-    "xm/pages/shops": ("/static/js/pages/shops.js", 5),
+    "xm/pages/shops": ("/static/js/pages/shops.js", 6),
     "xm/pages/sync": ("/static/js/pages/sync.js", 18),
-    "xm/pages/settings": ("/static/js/pages/settings.js", 4),
+    "xm/pages/settings": ("/static/js/pages/settings.js", 5),
     "xm/onboarding/wizard": ("/static/onboarding/wizard.js", 2),
     "xm/onboarding/backup": ("/static/onboarding/backup.js", 6),
     "xm/onboarding/first-use": ("/static/onboarding/first-use.js", 6),
@@ -79,11 +81,12 @@ STYLES = {
     "css/pages/overview": ("/static/css/pages/overview.css", 1),
     "css/pages/shops": ("/static/css/pages/shops.css", 5),
     "css/pages/sync": ("/static/css/pages/sync.css", 2),
+    "css/pages/login": ("/static/css/pages/login.css", 1),
     "css/onboarding": ("/static/onboarding/onboarding.css", 5),
 }
 
 # 启动入口：所有页面共用同一模块，页面能力由入口模块导出的 page 描述决定。
-BOOTSTRAP = ("/static/js/runtime/bootstrap.js", 3)
+BOOTSTRAP = ("/static/js/runtime/bootstrap.js", 4)
 
 # 页面清单：入口模块 + 该页需要的样式；页面名称与 body[data-page] 一致（现有 CSS 仍使用它）。
 # 组件样式排在页面样式之前，页面样式可覆盖组件的同名规则。
@@ -117,6 +120,7 @@ PAGES = {
              "styles": ("css/components/progress-view", "css/pages/sync", "css/onboarding")},
     "settings": {"module": "xm/pages/settings",
                  "styles": ("css/components/progress-view",)},
+    "login": {"module": "xm/pages/login", "styles": ("css/pages/login",)},
     "onboarding": {"module": "xm/onboarding/first-use", "styles": ("css/onboarding",)},
 }
 
@@ -153,5 +157,6 @@ router.get("/shops", response_class=HTMLResponse)(_page("shops.html", "shops"))
 
 router.get("/sync", response_class=HTMLResponse)(_page("sync.html", "sync"))
 router.get("/settings", response_class=HTMLResponse)(_page("settings.html", "settings"))
+router.get("/login", response_class=HTMLResponse)(_page("login.html", "login"))
 router.get("/onboarding", response_class=HTMLResponse)(
     _page("onboarding/first-use.html", "onboarding"))

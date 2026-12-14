@@ -6,6 +6,7 @@
 
 import { XM } from "xm/api";
 import { UI, $, $$ } from "xm/ui";
+import { Auth } from "xm/auth";
 import { ShopContext } from "xm/shop-context";
 import { ItemForm } from "xm/components/item-form";
 import { SpuForm } from "xm/components/spu-form";
@@ -193,10 +194,13 @@ function renderOverview() {
     return;
   }
   if (!rows.length) {
+    const canCreate = Auth.can(Auth.ACTIONS.SKU_CREATE);
     const msg = searchError ? `搜索失败：${UI.esc(searchError)}`
       : query ? "没有匹配的 SPU / SKU"
-      : '从第一个单品开始记录库存。<br><a href="/inventory?op=new-item">添加第一个单品</a><br>' +
-        '<a href="/fields">设置自定义属性（可稍后）</a>';
+      : canCreate
+        ? '从第一个单品开始记录库存。<br><a href="/inventory?op=new-item">添加第一个单品</a><br>' +
+          '<a href="/fields">设置自定义属性（可稍后）</a>'
+        : "这个店铺还没有单品。";
     tbody.innerHTML = `<tr><td colspan="${colCount}" class="t-empty">${msg}</td></tr>`;
     return;
   }
@@ -397,28 +401,48 @@ function applySpus(next) {
   spusList = next;
 }
 
+// 每个入口声明所需动作；无权限时不显示按钮也不绑定事件（后端仍为权威）
 const OP_ACTIONS = {
-  "new-item": () => ItemForm.openCreateItem({
-    fields: skuFieldsMeta, spuFields: spuFieldsMeta, spus: spusList,
-    onCreated: afterWrite, onSpusChanged: applySpus,
-    // issue #33：同名提醒里选「编辑这个当前已有的 SKU」时打开同一个编辑小窗
-    onEditExisting: (item) => ItemForm.openEditItem({
-      item, fields: skuFieldsMeta, spus: spusList, onSaved: afterWrite, onSpusChanged: applySpus,
+  "new-item": {
+    action: Auth.ACTIONS.SKU_CREATE,
+    run: () => ItemForm.openCreateItem({
+      fields: skuFieldsMeta, spuFields: spuFieldsMeta, spus: spusList,
+      onCreated: afterWrite, onSpusChanged: applySpus,
+      allowEditExisting: Auth.can(Auth.ACTIONS.SKU_UPDATE),
+      // issue #33：同名提醒里选「编辑这个当前已有的 SKU」时打开同一个编辑小窗
+      onEditExisting: (item) => ItemForm.openEditItem({
+        item, fields: skuFieldsMeta, spus: spusList, onSaved: afterWrite, onSpusChanged: applySpus,
+      }),
     }),
-  }),
-  "new-spu": async () => {
-    if (await SpuForm.openCreate({ fields: spuFieldsMeta })) afterWrite();
   },
-  in: () => OpsForm.open("in", { onDone: afterWrite }),
-  out: () => OpsForm.open("out", { onDone: afterWrite }),
-  adjust: () => OpsForm.open("adjust", { onDone: afterWrite }),
+  "new-spu": {
+    action: Auth.ACTIONS.SPU_CREATE,
+    run: async () => {
+      if (await SpuForm.openCreate({ fields: spuFieldsMeta })) afterWrite();
+    },
+  },
+  in: { action: Auth.ACTIONS.INVENTORY_IN, run: () => OpsForm.open("in", { onDone: afterWrite }) },
+  out: { action: Auth.ACTIONS.INVENTORY_OUT, run: () => OpsForm.open("out", { onDone: afterWrite }) },
+  adjust: {
+    action: Auth.ACTIONS.INVENTORY_ADJUST,
+    run: () => OpsForm.open("adjust", { onDone: afterWrite }),
+  },
 };
+
+// 按当前能力隐藏操作区按钮：访客无任何写入口，操作员只显示允许的五类操作
+function applyCapabilities() {
+  $$(".ops-bar button[data-op]").forEach((btn) => {
+    const spec = OP_ACTIONS[btn.dataset.op];
+    const allowed = !spec || Auth.can(spec.action);
+    btn.hidden = !allowed;
+  });
+}
 
 function bindOpsBar() {
   $$(".ops-bar button[data-op]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const act = OP_ACTIONS[btn.dataset.op];
-      if (act) act();
+      const spec = OP_ACTIONS[btn.dataset.op];
+      if (spec && Auth.can(spec.action)) spec.run();
     });
   });
 
@@ -434,6 +458,7 @@ function openCreateItemForSpu(spuId) {
   ItemForm.openCreateItem({
     fields: skuFieldsMeta, spuFields: spuFieldsMeta, spus: spusList, initialSpuId: spuId,
     onCreated: afterWrite, onSpusChanged: applySpus,
+    allowEditExisting: Auth.can(Auth.ACTIONS.SKU_UPDATE),
     onEditExisting: (item) => ItemForm.openEditItem({
       item, fields: skuFieldsMeta, spus: spusList, onSaved: afterWrite, onSpusChanged: applySpus,
     }),
@@ -492,34 +517,43 @@ function deleteSpuFlow(spu) {
   });
 }
 
+// 菜单项按动作过滤：无权限的项直接不出现，不能只隐藏上方操作条
+function menuItems(items) {
+  return items.filter((item) => !item.action || Auth.can(item.action));
+}
+
 function bindContextMenu() {
   $("#spuRows").addEventListener("contextmenu", (e) => {
     const sku = e.target.closest("tr.sku-sub-row[data-item]");
     if (sku) {
-      ContextMenu.open(e, [
-        { label: "编辑",
+      const items = menuItems([
+        { action: Auth.ACTIONS.SKU_UPDATE, label: "编辑",
           onClick: async () => {
             const it = await loadItemForAction(sku.dataset.item);
             if (it) editItemFlow(it);
           } },
-        { label: "入库", onClick: () => OpsForm.open("in", { itemRef: sku.dataset.item, onDone: afterWrite }) },
-        { label: "出库", onClick: () => OpsForm.open("out", { itemRef: sku.dataset.item, onDone: afterWrite }) },
-        { label: "盘点调整", onClick: () => OpsForm.open("adjust", { itemRef: sku.dataset.item, onDone: afterWrite }) },
-        { label: "新建同 SPU 单品",
+        { action: Auth.ACTIONS.INVENTORY_IN, label: "入库",
+          onClick: () => OpsForm.open("in", { itemRef: sku.dataset.item, onDone: afterWrite }) },
+        { action: Auth.ACTIONS.INVENTORY_OUT, label: "出库",
+          onClick: () => OpsForm.open("out", { itemRef: sku.dataset.item, onDone: afterWrite }) },
+        { action: Auth.ACTIONS.INVENTORY_ADJUST, label: "盘点调整",
+          onClick: () => OpsForm.open("adjust", { itemRef: sku.dataset.item, onDone: afterWrite }) },
+        { action: Auth.ACTIONS.SKU_CREATE, label: "新建同 SPU 单品",
           onClick: () => openCreateItemForSpu(Number(sku.dataset.spu)) },
-        { label: "删除", danger: true,
+        { action: Auth.ACTIONS.SKU_UPDATE, label: "删除", danger: true,
           onClick: async () => {
             const it = await loadItemForAction(sku.dataset.item);
             if (it) void deleteItemFlow(it);
           } },
       ]);
+      if (items.length) ContextMenu.open(e, items);
       return;
     }
     const spu = e.target.closest("tr.spu-row[data-spu]");
     if (spu) {
       const target = spusList.find((x) => x.id === Number(spu.dataset.spu));
-      ContextMenu.open(e, [
-        { label: "编辑 SPU",
+      const items = menuItems([
+        { action: Auth.ACTIONS.SPU_UPDATE, label: "编辑 SPU",
           onClick: () => {
             if (target) {
               void SpuForm.openEdit({ spu: target, fields: spuFieldsMeta, onSaved: afterWrite });
@@ -527,14 +561,15 @@ function bindContextMenu() {
               UI.fail("该 SPU 可能已被删除，请刷新页面后重试");
             }
           } },
-        { label: "在此 SPU 下新建单品",
+        { action: Auth.ACTIONS.SKU_CREATE, label: "在此 SPU 下新建单品",
           onClick: () => openCreateItemForSpu(Number(spu.dataset.spu)) },
-        { label: "删除", danger: true,
+        { action: Auth.ACTIONS.SPU_UPDATE, label: "删除", danger: true,
           onClick: () => {
             if (target) void deleteSpuFlow(target);
             else UI.fail("该 SPU 可能已被删除，请刷新页面后重试");
           } },
       ]);
+      if (items.length) ContextMenu.open(e, items);
     }
   });
 }
@@ -642,6 +677,7 @@ export const page = {
       if (row && row.querySelector(".tri-btn")) toggleSpu(Number(row.dataset.spu));
     });
     bindOpsBar();
+    applyCapabilities();
     bindContextMenu();
     setInterval(() => store.sweep(), 60 * 1000);    // 到期实际清理，不等下次点击
     const jumpSpuId = consumeSpuJumpParam();
@@ -653,6 +689,6 @@ export const page = {
     else if (jumpSpuId) await initSpuJump(jumpSpuId);
     // 概览页快捷入口带 ?op=xxx 跳来：进页后直接弹出对应小窗（定位在先，操作在后）
     const op = new URLSearchParams(location.search).get("op");
-    if (op && OP_ACTIONS[op]) OP_ACTIONS[op]();
+    if (op && OP_ACTIONS[op] && Auth.can(OP_ACTIONS[op].action)) OP_ACTIONS[op].run();
   },
 };

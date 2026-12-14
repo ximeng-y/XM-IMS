@@ -2,10 +2,12 @@
    - 自动附带 X-Shop-Id 头（业务端点约定），当前店铺由 ShopContext 提供
    - 错误统一解析为 {code, message, hint, userMessage, userHint, status} 抛出 ApiFail
    - message/hint 是给 API 调用方（Agent）的文案，可能含端点与参数名；界面一律取
-     userMessage/userHint（缺失时回落 message 且不展示 hint），避免接口类文案出现在页面上 */
+     userMessage/userHint（缺失时回落 message 且不展示 hint），避免接口类文案出现在页面上
+   - 401 交给身份模块统一处理（清理身份并进入登录页）；业务自身的 403 不当作登出 */
 "use strict";
 
 import { ShopContext } from "xm/shop-context";
+import { Auth } from "xm/auth";
 
 class ApiFail extends Error {
   constructor(code, message, hint, status, userMessage, userHint) {
@@ -21,15 +23,17 @@ class ApiFail extends Error {
   get displayHint() { return this.userHint || ""; }
 }
 
+// 认证与账号端点不需要店铺上下文；其余业务端点带当前店铺
+const NO_SHOP_PREFIXES = ["/shops", "/auth/", "/remote/"];
+
 async function api(method, path, body) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (path.startsWith("/update/")) headers["X-XM-Update"] = "1";
   // 页面设置写请求需要同源标记（新增与删除列设置都不涉及，故所有方法统一带上）
   if (path.startsWith("/view-settings/")) headers["X-XM-View-Settings"] = "1";
-  // 店铺端点本身无需 X-Shop-Id；其余请求带上当前店铺
   const shopId = ShopContext.currentId();
-  if (shopId !== null && !path.startsWith("/shops")) {
+  if (shopId !== null && !NO_SHOP_PREFIXES.some((p) => path.startsWith(p))) {
     headers["X-Shop-Id"] = String(shopId);
   }
   let res;
@@ -46,11 +50,16 @@ async function api(method, path, body) {
   try { data = await res.json(); } catch (_) { /* 非 JSON 响应 */ }
   if (!res.ok) {
     const code = (data && data.code) || ("HTTP_" + res.status);
-    throw new ApiFail(
+    const fail = new ApiFail(
       code,
       (data && data.message) || res.statusText || "请求失败",
       data && data.hint, res.status,
       data && data.user_message, data && data.user_hint);
+    // 未登录或会话失效：清空身份并进入登录页；登录接口本身的 401 是凭据错误，交给调用方
+    if (res.status === 401 && path !== "/auth/login") Auth.handleUnauthorized();
+    // 认证权限变化类 403：重新取得身份与店铺；业务自身的 403 不触发
+    if (res.status === 403 && code === "PERMISSION_DENIED") Auth.handleForbidden();
+    throw fail;
   }
   return data;
 }

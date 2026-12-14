@@ -216,9 +216,11 @@ const ItemForm = (() => {
   // fields：自定义字段定义数组；spus：调用方的 SPU 数组（只读，组件内部持有副本）
   // onCreated(item)：创建成功后回调；onSpuCreated(spu)：快捷新建或单品创建后刷新 SPU 时回调
   // onSpusChanged(nextSpus)：列表有变化时交回最新完整列表，由调用方替换自己的数组
+  // allowEditExisting：调用方是否具备编辑已有 SKU 的权限；为 false 时同名提醒不提供编辑入口
   function openCreateItem({ fields = [], spuFields = [], spus = [],
                             onCreated, onSpuCreated, onSpusChanged,
-                            onEditExisting, initialSpuId = null } = {}) {
+                            onEditExisting, initialSpuId = null,
+                            allowEditExisting = true } = {}) {
     const wrap = document.createElement("div");
     wrap.className = "dlg-form dlg-form-wide";
     wrap.innerHTML = `
@@ -336,10 +338,13 @@ const ItemForm = (() => {
         }
         showInfo();
         const back = UI.mkBtn("返回修改这个 SKU 名", "btn-outline");
-        const go = UI.mkBtn("编辑这个当前已有的 SKU");
         const create = UI.mkBtn("确认创建同名SKU", "btn-danger-outline");
-        back.type = go.type = create.type = "button";
-        f2.append(back, go, create);
+        back.type = create.type = "button";
+        // 无编辑权限时不提供「编辑已有 SKU」入口，只保留返回修改与确认新增同名 SKU
+        const go = allowEditExisting && onEditExisting
+          ? UI.mkBtn("编辑这个当前已有的 SKU") : null;
+        if (go) { go.type = "button"; f2.append(back, go, create); }
+        else f2.append(back, create);
         let finished = false;
         const finish = (v) => {
           if (finished) return;
@@ -348,7 +353,7 @@ const ItemForm = (() => {
           resolve({ value: v, item: current });
         };
         back.onclick = () => finish("back");
-        go.onclick = () => finish("edit");
+        if (go) go.onclick = () => finish("edit");
         create.onclick = () => finish("create");
         d2.addEventListener("close", () => { finish("back"); d2.remove(); });
         d2.showModal();

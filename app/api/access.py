@@ -1,47 +1,82 @@
 """进程边界共享的本机/同源访问校验。
 
-同步管理与程序更新都只允许从本机页面发起；前端代理在转发前用同一套规则
-校验真实客户端。本模块只做校验与从 app.state 取服务，不导入业务路由。
+同步管理、程序更新与页面列设置都只允许从本机页面发起；前端代理在转发前用同一套
+规则校验真实客户端，后端在验签后用已解析主体再次确认。
+
+- 入口种类来自签名上下文：`remote` 入口即使经回环代理转发也不得取得主机权限
+- 无签名时只认真实回环客户端与回环 Host，不读取可伪造的转发头
+- 主机维护类操作在两端都要求主体为 root
 """
 import ipaddress
 from urllib.parse import urlsplit
 
+from ..auth.access import ENTRY_LOCAL, parse_context
+from ..auth.identity import current_principal
 from ..errors import ApiError
 
 
-def local_request(request, *, scope="SYNC", header="x-xm-sync", label="同步管理"):
-    host = request.client.host if request.client else ""
+def _client_is_local(host: str) -> bool:
     try:
-        local = ipaddress.ip_address(host).is_loopback
+        return ipaddress.ip_address(host).is_loopback
     except ValueError:
-        local = False
-    hostname = urlsplit("http://" + request.headers.get("host", "")).hostname
+        return False
+
+
+def _local_only(scope: str, label: str) -> ApiError:
+    return ApiError(f"{scope}_LOCAL_ONLY", f"{label}仅允许从本机访问", status=403,
+                    user_message=f"{label}仅限本机使用",
+                    user_hint="请在运行本程序的电脑上打开这个页面")
+
+
+def local_request(request, *, scope="SYNC", header="x-xm-sync", label="同步管理",
+                  trust_context=True):
+    """主机维护类请求的统一前置。
+
+    trust_context=True 用于后端进程：读取签名上下文判断入口，并要求已解析主体为 root。
+    trust_context=False 用于前端代理边界：客户端提交的内部头一律不可信，只按真实
+    客户端与 Host 判断。
+    """
+    context = parse_context(request.headers) if trust_context else None
+    if context is not None:
+        if context.entry != ENTRY_LOCAL:
+            # 远程入口（包括回环转发）不能获得主机维护能力
+            raise _local_only(scope, label)
+        host, scheme = context.host, context.scheme
+    else:
+        host = request.client.host if request.client else ""
+        if not _client_is_local(host):
+            raise _local_only(scope, label)
+        host, scheme = request.headers.get("host", ""), request.url.scheme
+
+    hostname = urlsplit("http://" + host).hostname
     if hostname not in ("localhost", "127.0.0.1", "::1"):
-        local = False
-    if not local:
-        raise ApiError(f"{scope}_LOCAL_ONLY", f"{label}仅允许从本机访问", status=403,
-                       user_message=f"{label}仅限本机使用",
-                       user_hint="请在运行本程序的电脑上打开这个页面")
+        raise _local_only(scope, label)
+    # 后端进程再确认主体确为 root；代理连接来自 127.0.0.1 不足以获得主机权限
+    if trust_context and not current_principal().is_root:
+        raise _local_only(scope, label)
+
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         if request.headers.get(header) != "1" or request.headers.get("sec-fetch-site") == "cross-site":
             raise ApiError(f"{scope}_ORIGIN", f"{label}请求缺少同源校验", status=403,
                            user_message=f"{label}请求无法验证来源",
                            user_hint="请刷新页面后重试")
-        if origin and (urlsplit(origin).netloc != request.headers.get("host") or urlsplit(origin).scheme != request.url.scheme):
+        if origin and (urlsplit(origin).netloc != host or urlsplit(origin).scheme != scheme):
             raise ApiError(f"{scope}_ORIGIN", f"拒绝跨站{label}请求", status=403,
                            user_message=f"已拒绝来自其他页面的{label}请求",
                            user_hint="请在运行本程序的电脑上直接打开这个页面")
 
 
-def update_request(request):
+def update_request(request, *, trust_context=True):
     """在直连后端和前端代理边界使用同一访问规则。"""
-    local_request(request, scope="UPDATE", header="x-xm-update", label="程序更新")
+    local_request(request, scope="UPDATE", header="x-xm-update", label="程序更新",
+                  trust_context=trust_context)
 
 
-def view_settings_request(request):
+def view_settings_request(request, *, trust_context=True):
     """页面列设置只需本机与同源：读请求走本机校验，写请求额外要求同源标记。"""
-    local_request(request, scope="VIEW_SETTINGS", header="x-xm-view-settings", label="页面设置")
+    local_request(request, scope="VIEW_SETTINGS", header="x-xm-view-settings",
+                  label="页面设置", trust_context=trust_context)
 
 
 def require_sync_manager(request):

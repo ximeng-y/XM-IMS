@@ -9,6 +9,7 @@
 
 import { XM } from "xm/api";
 import { UI, $ } from "xm/ui";
+import { Auth } from "xm/auth";
 import { Sync } from "xm/sync";
 import { UpdatePrompt } from "xm/update";
 import { Desktop } from "xm/runtime/desktop";
@@ -152,6 +153,15 @@ export const page = {
         UI.apiFail(e, "检查更新失败");
       }
     }));
+
+    // 设置页只做程序更新，属于主机维护：非 root 不读取设置、不停用控件后再提示，
+    // 而是直接给出无权限说明（后端仍为权威）
+    if (!Auth.isRoot()) {
+      autoEl.disabled = true;
+      btn.disabled = true;
+      render(`<div class="headline"><span class="badge gray">仅限本机</span> 请在运行本程序的电脑上调整更新设置</div>`);
+      return;
+    }
 
     if (!Sync.local) {
       autoEl.disabled = true;

@@ -1,6 +1,8 @@
 /* 同步状态提示：运行中仅提示，保留当前页面与编辑能力。
-   非本机访问的降级在显式 init() 时处理，导入本模块本身不改 DOM。 */
+   非本机访问与无维护权限的账号在显式 init() 时处理，导入本模块本身不改 DOM。 */
 "use strict";
+
+import { Auth } from "xm/auth";
 
 const names = {checking:"正在检查同步",setup:"需要初始化",local:"已保存本地",initialize:"等待初始化仓库",binding:"请选择数据来源",synced:"已同步远端",behind:"远端有更新",conflict:"有数据冲突",offline:"离线",blocked:"同步需要处理"};
 let local = ['localhost','127.0.0.1','[::1]','::1'].includes(location.hostname);
@@ -13,9 +15,11 @@ function localOnly() {
   if (link) link.hidden = true;
 }
 
-// 由页面启动入口调用一次：非本机时立即降级显示
+// 由页面启动入口调用一次：非本机或无维护权限时立即降级显示。
+// 维护入口只看身份能力，不单凭页面 hostname。
 export function initSync() {
-  if (!local) localOnly();
+  if (!local) { localOnly(); return; }
+  if (!Auth.isRoot()) localOnly();
 }
 
 async function api(method, endpoint, body) {
@@ -42,7 +46,7 @@ function render(s) {
 }
 async function poll(){if (!local) return; try {render(await api('GET','/status'));} catch (_) {if (!local) return; const el=document.getElementById('syncStatus');if(el)el.textContent='同步状态暂不可用';}}
 async function ensureReady(){
-  // 局域网只使用业务接口；启动和写入门禁仍由后端强制执行。
+  // 无维护权限的账号只使用业务接口；启动和写入门禁仍由后端强制执行。
   if (!local) return true;
   let s;
   try {s=await api('GET','/status');} catch (error) {if (!local) return true; throw error;}
