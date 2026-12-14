@@ -111,11 +111,17 @@ export function installShell() {
   applyMaintenanceNav();
 }
 
-// 主机维护入口（程序更新设置）只对 root 显示；同步入口由 xm/sync 按同一能力隐藏
+// 主机维护入口（程序更新设置）只对 root 显示；同步入口由 xm/sync 按同一能力隐藏。
+// 「远程连接」root 与 admin 可见：admin 只调整操作员/访客的可见店铺，页面内再按能力分区
 function applyMaintenanceNav() {
-  if (Auth.isRoot()) return;
-  const link = document.querySelector('[data-nav="settings"]');
-  if (link) link.hidden = true;
+  if (!Auth.isRoot()) {
+    const link = document.querySelector('[data-nav="settings"]');
+    if (link) link.hidden = true;
+  }
+  if (!Auth.isRoot() && !Auth.can(Auth.ACTIONS.SHOP_ACCESS_MANAGE)) {
+    const remote = document.querySelector('[data-nav="remote"]');
+    if (remote) remote.hidden = true;
+  }
 }
 
 // 顶栏账号区：显示远程账号名称与登出入口。本机 root 免登录，不占顶栏位置。

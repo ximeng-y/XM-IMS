@@ -4,12 +4,13 @@
 """
 from fastapi import APIRouter
 
-from . import (accounts, auth, fields, inventory, items, onboarding, overview, shops, spus,
-               sync, update, view_settings)
+from . import (accounts, auth, fields, inventory, items, onboarding, overview, remote, shops,
+               spus, sync, update, view_settings)
 
 router = APIRouter()
 router.include_router(auth.router)
 router.include_router(accounts.router)
+router.include_router(remote.router)
 router.include_router(shops.router)
 router.include_router(spus.router)
 router.include_router(fields.router)

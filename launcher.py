@@ -1,10 +1,12 @@
-"""XM-IMS 启动器：同一控制台内拉起后端 + 前端两个 uvicorn 进程
+"""XM-IMS 启动器：同一控制台内拉起后端 + 前端两个服务进程
 
 - 后端默认端口 33111、前端默认端口 22888，被占用时自动顺延到空闲端口
 - 前端经环境变量 XM_API_BASE 获知后端实际端口（端口顺延后前后端仍对上）
+- 子进程统一走 desktop/backend_runner.py：与桌面外壳共用同一份启动与停止
+  协议，停止指令经 stdin 送入，让 uvicorn 与生命周期正常收尾
 - 两个子进程共享本控制台（不新开窗口）：关闭控制台时 Windows 会向同一
   控制台的全部进程广播 CTRL_CLOSE，默认处理即终止所有进程，因此关窗即
-  整体停止；本进程因其他原因退出时，finally 中也会主动杀掉子进程兜底
+  整体停止；本进程因其他原因退出时，finally 中也会先送停止指令再兜底终止
 - 本窗口常驻前台：任一服务退出则停止其余服务并退出，窗口随之关闭
 
 环境变量：XM_NO_BROWSER=1 时不自动打开浏览器（测试用）。
@@ -23,6 +25,9 @@ HOST = "127.0.0.1"
 BACKEND_START_PORT = 33111
 FRONTEND_START_PORT = 22888
 READY_TIMEOUT = 30
+STOP_TIMEOUT = 45
+# 子进程 stdin 是二进制管道（未启用 text 模式）：停止指令按字节写入
+STOP_COMMAND = b"XM-IMS-STOP\n"
 
 
 def _python() -> str:
@@ -63,7 +68,33 @@ def _wait_ready(proc: subprocess.Popen, port: int) -> bool:
     return False
 
 
-def _kill_all(procs: list) -> None:
+def _spawn(py: str, role: str, port: int, env: dict) -> subprocess.Popen:
+    """经既有 runner 启动服务：与桌面外壳共用停止指令与生命周期收尾。
+
+    源码模式不设置 XM_DESKTOP，因此不会触发桌面首次启动的试运行分支。
+    """
+    return subprocess.Popen(
+        [py, "-B", "-m", "desktop.backend_runner", role, str(port)],
+        cwd=BASE_DIR, env=env, stdin=subprocess.PIPE)
+
+
+def _stop_all(procs: list) -> None:
+    """先送停止指令等待有界退出，仍未退出的再终止，最后关闭管道。"""
+    for p in procs:
+        if p.poll() is None and p.stdin is not None:
+            try:
+                p.stdin.write(STOP_COMMAND)
+                p.stdin.flush()
+            except (OSError, ValueError):
+                pass  # 管道已关闭：进程已在退出
+    deadline = time.monotonic() + STOP_TIMEOUT
+    for p in procs:
+        remaining = deadline - time.monotonic()
+        if p.poll() is None and remaining > 0:
+            try:
+                p.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                pass
     for p in procs:
         if p.poll() is None:
             try:
@@ -75,6 +106,11 @@ def _kill_all(procs: list) -> None:
             p.wait(timeout=5)
         except Exception:
             pass
+        if p.stdin is not None:
+            try:
+                p.stdin.close()
+            except (OSError, ValueError):
+                pass
 
 
 def main() -> None:
@@ -91,17 +127,11 @@ def main() -> None:
 
     procs: list = []
     try:
-        procs.append(subprocess.Popen(
-            [py, "-m", "uvicorn", "app.api_app:app",
-             "--host", HOST, "--port", str(backend_port), "--no-proxy-headers"],
-            cwd=BASE_DIR, env=env))
-        procs.append(subprocess.Popen(
-            [py, "-m", "uvicorn", "app.web_app:app",
-             "--host", HOST, "--port", str(frontend_port), "--no-proxy-headers"],
-            cwd=BASE_DIR, env=env))
+        procs.append(_spawn(py, "api", backend_port, env))
+        procs.append(_spawn(py, "web", frontend_port, env))
     except OSError as e:
         print(f"无法启动子进程：{e}")
-        _kill_all(procs)
+        _stop_all(procs)
         sys.exit(1)
 
     try:
@@ -137,7 +167,7 @@ def main() -> None:
     except KeyboardInterrupt:
         print("收到中断信号，正在停止前后端服务…")
     finally:
-        _kill_all(procs)
+        _stop_all(procs)
 
 
 if __name__ == "__main__":

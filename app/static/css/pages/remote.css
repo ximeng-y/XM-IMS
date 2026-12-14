@@ -1,0 +1,66 @@
+/* 远程连接页：账号行、内网链接与状态提示
+   样式只作用于本页 .remote-page 内，复用全站 .panel / .form-check / 弹窗。 */
+.remote-page [hidden] { display: none !important; }
+
+.remote-error { color: var(--danger); }
+
+/* 内网开关：与同步页一致，用原生 role="switch"；不用 .form-check，
+   否则 1.25em 的复选框宽度规则会压窄开关轨道 */
+.remote-switch { display: flex; align-items: center; gap: .5rem; margin: .6rem 0; }
+
+/* 内网链接：地址可选中复制，复制按钮固定在右侧 */
+.remote-links {
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+  margin-top: .6rem;
+}
+.remote-link {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+  padding: .5rem .7rem;
+  border: 1px solid var(--line-light);
+  background: var(--blue-pale);
+}
+.remote-link a {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+.remote-link button { margin: 0; }
+
+/* 账号列表：名称与元信息在左，操作按钮在右；窄屏自动折行 */
+.remote-accounts { display: flex; flex-direction: column; gap: .6rem; }
+.remote-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  flex-wrap: wrap;
+  padding: .7rem .9rem;
+  border: 1px solid var(--line-light);
+  background: #fff;
+}
+.remote-account-main { min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
+.remote-account-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-account-meta { display: flex; align-items: center; gap: .5rem; font-size: .84rem; }
+.remote-scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28rem; }
+.remote-account-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.remote-account-actions button { margin: 0; }
+
+/* 店铺选择器：选项多时在弹窗内滚动，不撑高弹窗 */
+.shop-access-picker { display: flex; flex-direction: column; gap: .15rem; }
+.sap-shops { max-height: 12rem; overflow: auto; margin-top: .35rem; }
+.sap-shops[hidden] { display: none !important; }
+
+@media (max-width: 600px) {
+  .remote-account { align-items: flex-start; }
+  .remote-scope { max-width: 100%; }
+}

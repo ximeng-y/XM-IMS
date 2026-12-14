@@ -79,6 +79,12 @@ def view_settings_request(request, *, trust_context=True):
                   label="页面设置", trust_context=trust_context)
 
 
+def remote_request(request, *, trust_context=True):
+    """远程连接开关属于主机维护：只允许本机页面发起，写请求额外要求同源标记。"""
+    local_request(request, scope="REMOTE", header="x-xm-remote", label="远程连接",
+                  trust_context=trust_context)
+
+
 def require_sync_manager(request):
     """同步管理接口的统一前置：本机校验 + 写操作需要服务已取得独占访问权。"""
     local_request(request)

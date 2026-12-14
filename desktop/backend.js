@@ -57,6 +57,7 @@ class Backend {
     }
     const apiPort = await findFreePort(API_PORT);
     const webPort = await findFreePort(WEB_PORT);
+    const apiBase = `http://${HOST}:${apiPort}`;
     const baseEnv = {
       ...process.env,
       XM_DESKTOP: "1",
@@ -65,14 +66,16 @@ class Backend {
       XM_DATA_ROOT: paths.dataRoot,
       // 本次两个子进程共享的内部入口秘密；不落盘、不进入界面
       XM_INTERNAL_ACCESS_SECRET: crypto.randomBytes(32).toString("hex"),
+      // 内部 API 的实际地址：API 自身（远程入口内部目标）与 web 代理共用
+      XM_API_BASE: apiBase,
       PYTHONUTF8: "1",
       PYTHONDONTWRITEBYTECODE: "1",
     };
     if (this.attempt) baseEnv.XM_DESKTOP_ATTEMPT = this.attempt;
-    // 先起 API，再让 web 指向实际端口；两者都等到各自的准备消息后才算成功。
+    // 先起 API，再起 web；两者都等到各自的准备消息后才算成功。
     const api = this._spawn("api", apiPort, baseEnv);
     await api.ready;
-    const web = this._spawn("web", webPort, { ...baseEnv, XM_API_BASE: `http://${HOST}:${apiPort}` });
+    const web = this._spawn("web", webPort, baseEnv);
     await web.ready;
     return { url: `http://${HOST}:${webPort}` };
   }

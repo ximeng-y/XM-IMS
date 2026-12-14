@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}远程连接{% endblock %}
+{% block nav %}remote{% endblock %}
+{% block content %}
+<div class="remote-page">
+  <div class="page-head">
+    <div>
+      <h1>远程连接</h1>
+      <div class="sub">在其他设备上使用同一个 XM-IMS</div>
+    </div>
+  </div>
+
+  <div id="remoteDenied" class="result-box" hidden></div>
+
+  <section class="panel" id="lanPanel" hidden>
+    <h2>内网访问</h2>
+    <p class="muted">开启后，同一网络中的手机或电脑可以用浏览器打开下面的地址，并使用远程账号登录。</p>
+    <label class="remote-switch"><input type="checkbox" id="lanToggle" role="switch">允许局域网访问</label>
+    <p id="lanStatus" class="muted" aria-live="polite">正在读取状态…</p>
+    <div id="lanLinks" class="remote-links" hidden></div>
+    <p class="hint" id="lanHint" hidden></p>
+  </section>
+
+  <section class="panel" id="accountPanel" hidden>
+    <h2>远程账号</h2>
+    <p class="muted" id="accountIntro"></p>
+    <div class="panel-actions" id="accountActions" hidden>
+      <button type="button" id="btnCreateAccount" class="btn-sm">新建账号</button>
+    </div>
+    <div id="accountList" class="remote-accounts" aria-live="polite">
+      <p class="muted">加载中…</p>
+    </div>
+  </section>
+
+  <section class="panel" id="publicPanel" hidden>
+    <h2>公网访问</h2>
+    <div id="publicState" class="muted">正在读取状态…</div>
+  </section>
+</div>
+{% endblock %}
