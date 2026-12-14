@@ -129,13 +129,15 @@
 
 1. 修改 `app/version.py` 的 `APP_VERSION`，并把代码提交到包含工作流的版本提交。
 2. 向 GitHub 推送与 `APP_VERSION` 一致的 `vX.Y.Z` 或 `X.Y.Z` tag。
-3. tag 构建先校验 tag 与 `APP_VERSION` 一致，再执行基础检查；通过后自动构建 `XM-IMS-<版本>-win-x64-Setup.exe` 与 `XM-IMS-<版本>-win-x64.zip`，一次调用同时挂到同 tag 的 Release：
-   - 同 tag 的 Release 已存在（草稿或已正式发布）时保留它，只追加两个产物，不改标题、说明、发布状态或已有资产。
-   - 尚无同 tag 的 Release 时自动创建草稿并挂载两个产物，之后由用户填写说明并正式发布。
+3. tag 构建先校验 tag 与 `APP_VERSION` 一致，再执行基础检查；通过后自动构建 `XM-IMS-<版本>-win-x64-Setup.exe`、`XM-IMS-<版本>-win-x64.zip` 与 `XM-IMS-<版本>-linux-relay.zip`，一次调用同时挂到同 tag 的 Release：
+   - 同 tag 的 Release 已存在（草稿或已正式发布）时保留它，只追加三个产物，不改标题、说明、发布状态或已有资产。
+   - 尚无同 tag 的 Release 时自动创建草稿并挂载三个产物，之后由用户填写说明并正式发布。
    - 也可以在构建完成前先正式发布 Release，产物稍后补挂；不可变 Release 需要先挂齐文件再发布。
    - 任一产物缺失或同名已存在时不覆盖，构建在 Actions 日志中报失败。
 4. assets 中的 digest 由 GitHub 生成，无需人工另附校验文件。
 5. 已安装的客户机会在启动或手动检查时发现新版本。
+
+`XM-IMS-<版本>-linux-relay.zip` 是独立的 Linux VPS 转发服务，与 Windows 两个产物互不替代，也不参与桌面端更新检查。它的解包、Key 轮换、TLS 与部署说明见包内 `relay/README.md`，协议见 `relay/PROTOCOL.md`；源码位于仓库 `relay/` 目录，打包脚本为 `.github/scripts/package_relay.py`。
 
 源码版按 Git tag 检查更新，桌面版等待正式 Release；Release 提前发布但尚未挂包时，桌面端显示「该版本暂未提供 Windows 安装包」，无需修改界面或更新逻辑。
 
