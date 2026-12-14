@@ -20,7 +20,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 # 页面与组件只用稳定名互相导入，版本号集中在这里；任何文件内容有实质改动都必须更新它自己的版本，
 # 只改启动入口的版本不足以让浏览器更新已缓存的子模块。
 MODULES = {
-    "xm/api": ("/static/js/api.js", 6),
+    "xm/api": ("/static/js/api.js", 7),
     "xm/ui": ("/static/js/ui.js", 22),
     "xm/auth": ("/static/js/runtime/auth.js", 3),
     "xm/shop-context": ("/static/js/runtime/shop-context.js", 1),
@@ -29,7 +29,7 @@ MODULES = {
     "xm/runtime/desktop": ("/static/js/runtime/desktop.js", 2),
     "xm/runtime/view-settings": ("/static/js/runtime/view-settings.js", 5),
     "xm/responsive": ("/static/js/runtime/responsive.js", 3),
-    "xm/shell": ("/static/js/runtime/shell.js", 2),
+    "xm/shell": ("/static/js/runtime/shell.js", 3),
     "xm/components/context-menu": ("/static/js/components/context-menu.js", 3),
     "xm/components/local-backups": ("/static/js/components/local-backups.js", 2),
     "xm/components/delete-flow": ("/static/js/components/delete-flow.js", 2),
@@ -56,6 +56,7 @@ MODULES = {
     "xm/pages/spus": ("/static/js/pages/spus.js", 13),
     "xm/pages/fields": ("/static/js/pages/fields.js", 16),
     "xm/pages/movements": ("/static/js/pages/movements.js", 5),
+    "xm/pages/history": ("/static/js/pages/history.js", 1),
     "xm/pages/shops": ("/static/js/pages/shops.js", 6),
     "xm/pages/sync": ("/static/js/pages/sync.js", 18),
     "xm/pages/settings": ("/static/js/pages/settings.js", 5),
@@ -78,6 +79,7 @@ STYLES = {
     "css/pages/catalog": ("/static/css/pages/catalog.css", 4),
     "css/pages/inventory": ("/static/css/pages/inventory.css", 3),
     "css/pages/movements": ("/static/css/pages/movements.css", 1),
+    "css/pages/history": ("/static/css/pages/history.css", 1),
     "css/pages/overview": ("/static/css/pages/overview.css", 1),
     "css/pages/shops": ("/static/css/pages/shops.css", 5),
     "css/pages/sync": ("/static/css/pages/sync.css", 2),
@@ -113,6 +115,8 @@ PAGES = {
                           "css/pages/catalog")},
     "movements": {"module": "xm/pages/movements",
                   "styles": ("css/components/progress-view", "css/pages/movements")},
+    "history": {"module": "xm/pages/history",
+                "styles": ("css/components/progress-view", "css/pages/history")},
     "shops": {"module": "xm/pages/shops",
               "styles": ("css/components/sortable-list", "css/components/progress-view",
                          "css/pages/shops")},
@@ -153,6 +157,7 @@ router.get("/items", response_class=HTMLResponse)(_page("items.html", "items"))
 router.get("/spus", response_class=HTMLResponse)(_page("spus.html", "spus"))
 router.get("/fields", response_class=HTMLResponse)(_page("fields.html", "fields"))
 router.get("/movements", response_class=HTMLResponse)(_page("movements.html", "movements"))
+router.get("/history", response_class=HTMLResponse)(_page("history.html", "history"))
 router.get("/shops", response_class=HTMLResponse)(_page("shops.html", "shops"))
 
 router.get("/sync", response_class=HTMLResponse)(_page("sync.html", "sync"))

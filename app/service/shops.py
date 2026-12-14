@@ -74,11 +74,17 @@ def create_shop(name: str) -> dict:
         ts = now_iso()
         # 先插入拿 id（db_file 暂空），建好库文件后回填；
         # 建文件失败时异常冒泡，索引事务回滚，不留半成品记录
+        sync_uid = db.new_uid()
         cur = idx.conn.execute(
-            "INSERT INTO shops (sync_uid, name, db_file, created_at) VALUES (?, ?, '', ?)", (db.new_uid(), name, ts))
+            "INSERT INTO shops (sync_uid, name, db_file, created_at) VALUES (?, ?, '', ?)",
+            (sync_uid, name, ts))
         shop_id = cur.lastrowid
         db_file = f"shops/{shop_id}.db"
-        db.create_shop_db_file(shop_id, db_file)
+        created = db.create_shop_db_file(shop_id, db_file)
+        # 建店本身是业务变更：记录落在新店铺库，随后回填索引；删除店铺时随库一起消失
+        with created.lock, created.conn:
+            db.write_audit(created.conn, "shop_create", "shop", shop_id, {"name": name},
+                           entity_uid=sync_uid)
         idx.conn.execute("UPDATE shops SET db_file = ? WHERE id = ?", (db_file, shop_id))
     return {"id": shop_id, "name": name, "created_at": ts}
 

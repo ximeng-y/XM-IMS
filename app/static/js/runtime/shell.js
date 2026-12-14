@@ -109,12 +109,20 @@ export function installShell() {
   bindTopbar();
   installAccountBox();
   applyMaintenanceNav();
+  applyHistoryNav();
 }
 
 // 主机维护入口（程序更新设置）只对 root 显示；同步入口由 xm/sync 按同一能力隐藏
 function applyMaintenanceNav() {
   if (Auth.isRoot()) return;
   const link = document.querySelector('[data-nav="settings"]');
+  if (link) link.hidden = true;
+}
+
+// 历史入口按查看历史的动作决定：没有该能力的账号（访客）不显示
+function applyHistoryNav() {
+  if (Auth.can(Auth.ACTIONS.HISTORY_READ) || Auth.can(Auth.ACTIONS.AUDIT_READ)) return;
+  const link = document.querySelector('[data-nav="history"]');
   if (link) link.hidden = true;
 }
 
