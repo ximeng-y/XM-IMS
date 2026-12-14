@@ -95,10 +95,19 @@ async function logout(request) {
   location.assign(LOGIN_PATH);
 }
 
-/** 登录成功后的跳转目标：只接受站内相对路径，拒绝外站 next。 */
+/** 登录成功后的跳转目标：只接受站内路径。
+    按浏览器真实跳转规则解析后比较 origin，反斜杠、协议相对写法与默认端口都按
+    同一规则判定；只返回解析出的 pathname/search/hash，不把原串交给 location.assign。 */
 function nextTarget(search = location.search) {
   const next = new URLSearchParams(search).get("next") || "/";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  let url;
+  try {
+    url = new URL(next, location.origin);
+  } catch (_) {
+    return "/";
+  }
+  if (url.origin !== location.origin) return "/";
+  return url.pathname + url.search + url.hash;
 }
 
 export const Auth = {

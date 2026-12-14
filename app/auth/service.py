@@ -73,11 +73,12 @@ class AuthService:
         username = (username or "").strip()
         if not username or not password:
             raise _invalid_credentials()
-        row = self.store.get_by_username(username)
-        # 用户名不存在与密码错误返回同一错误，避免暴露账号是否存在
-        if row is None or not self.store.verify_password(row["id"], password):
+        # 校验与建会话在存储层同一把锁内完成：用户名不存在与密码错误返回同一错误，
+        # 避免暴露账号是否存在；与密码重置严格串行，不会用重置前的校验结果建会话
+        signed = self.store.login_session(username, password)
+        if signed is None:
             raise _invalid_credentials()
-        token = self.store.create_session(row["id"])
+        row, token = signed
         principal = self.principal_of(row)
         _record("auth.login", principal,
                 target={"id": row["id"], "username": row["username"], "role": row["role"]},

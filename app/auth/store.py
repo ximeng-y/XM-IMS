@@ -188,14 +188,25 @@ class AccountStore:
                 self._conn.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
         return cur.rowcount > 0
 
-    # ---------- 密码校验 ----------
+    # ---------- 登录 ----------
 
-    def verify_password(self, account_id: str, password: str) -> bool:
-        row = self.get_account(account_id)
-        if row is None:
-            return False
-        expected = self._derive(password, row["password_salt"], row["password_iterations"])
-        return hmac.compare_digest(expected, row["password_hash"])
+    def login_session(self, username: str, password: str) -> tuple[sqlite3.Row, str] | None:
+        """校验用户名密码并在同一把锁内创建会话；凭据错误返回 None。
+
+        读取账号、比对派生值与写入会话必须连续完成：若拆成两次调用，密码重置可能
+        落在校验之后、建会话之前，让旧密码换到重置后新建且不会被本次重置撤销的会话。
+        重置密码同样持有这把锁，因此两者严格串行。
+        """
+        key = (username or "").strip().casefold()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM accounts WHERE username_key = ?", (key,)).fetchone()
+            if row is None:
+                return None
+            expected = self._derive(password, row["password_salt"], row["password_iterations"])
+            if not hmac.compare_digest(expected, row["password_hash"]):
+                return None
+            return row, self._insert_session(row["id"])
 
     # ---------- 会话 ----------
 
@@ -203,12 +214,12 @@ class AccountStore:
     def _digest(token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-    def create_session(self, account_id: str) -> str:
-        """新建会话并返回原始 token；数据库只保存摘要。"""
+    def _insert_session(self, account_id: str) -> str:
+        """写入一条会话并返回原始 token；数据库只保存摘要。调用方须已持有锁。"""
         token = secrets.token_urlsafe(32)
         now = datetime.datetime.now().astimezone()
         expires = (now + datetime.timedelta(days=SESSION_DAYS)).isoformat()
-        with self._lock, self._conn:
+        with self._conn:
             self._conn.execute(
                 "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) "
                 "VALUES (?, ?, ?, ?)",

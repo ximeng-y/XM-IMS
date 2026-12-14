@@ -139,11 +139,15 @@ def _is_public(path: str) -> bool:
 
 
 def _login_redirect(request: Request) -> RedirectResponse:
-    """登录成功后回到经过验证的站内相对路径，不接受外站 next。"""
+    """登录成功后回到经过验证的站内相对路径，不接受外站 next。
+
+    浏览器把反斜杠按斜杠解析，`/\\host` 这类路径会被当成协议相对地址跳去站外，
+    因此这里连同 `//` 一并排除；登录页还会再按 origin 校验一次。
+    """
     target = request.url.path
     if request.url.query:
         target += "?" + request.url.query
-    if not target.startswith("/") or target.startswith("//"):
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
         target = "/"
     return RedirectResponse(f"/login?next={urllib.parse.quote(target, safe='')}", status_code=302)
 
