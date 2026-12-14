@@ -4,6 +4,7 @@
 
 import { XM } from "xm/api";
 import { UI, $, $$ } from "xm/ui";
+import { Auth } from "xm/auth";
 import { ShopContext } from "xm/shop-context";
 import { ContextMenu } from "xm/components/context-menu";
 
@@ -14,13 +15,20 @@ import { ContextMenu } from "xm/components/context-menu";
 function applyNoShop(hasShop, { isShopsPage = false } = {}) {
   const known = hasShop !== null;
   const box = $("#noShopBox");
-  if (box) box.hidden = !known ? true : (hasShop || isShopsPage);
+  if (box) {
+    box.hidden = !known ? true : (hasShop || isShopsPage);
+    // 没有创建权限时只说明当前没有可访问店铺，不引导用户去创建
+    if (box && !hasShop && !Auth.can(Auth.ACTIONS.SHOP_MANAGE)) {
+      box.innerHTML = "当前账号还没有可访问的店铺。请联系管理员分配店铺后再使用。";
+    }
+  }
   const sel = $("#shopSelect");
   if (sel) sel.hidden = !hasShop;
   const label = $(".shop-box label");
   if (label) label.hidden = !hasShop;
   const btn = $("#btnNewShop");
-  if (btn) btn.hidden = hasShop !== false;
+  // 只有具备店铺管理能力时才显示新建入口
+  if (btn) btn.hidden = hasShop !== false || !Auth.can(Auth.ACTIONS.SHOP_MANAGE);
   if (isShopsPage) return;
   $$("main.content button").forEach((b) => { b.disabled = !hasShop; });
 }
@@ -36,6 +44,10 @@ export function renderShopOptions() {
 }
 
 async function createShopFlow() {
+  if (!Auth.can(Auth.ACTIONS.SHOP_MANAGE)) {
+    UI.fail("当前账号没有创建店铺的权限", { title: "无法创建" });
+    return;
+  }
   const name = await UI.promptDialog({
     title: "新建店铺", label: "店铺名称（全局唯一）",
     placeholder: "如：主店", submitText: "创建", maxLength: 100,
@@ -95,4 +107,43 @@ export function refreshShopChrome({ isShopsPage = false } = {}) {
 export function installShell() {
   ContextMenu.install();
   bindTopbar();
+  installAccountBox();
+  applyMaintenanceNav();
+}
+
+// 主机维护入口（程序更新设置）只对 root 显示；同步入口由 xm/sync 按同一能力隐藏
+function applyMaintenanceNav() {
+  if (Auth.isRoot()) return;
+  const link = document.querySelector('[data-nav="settings"]');
+  if (link) link.hidden = true;
+}
+
+// 顶栏账号区：显示远程账号名称与登出入口。本机 root 免登录，不占顶栏位置。
+function installAccountBox() {
+  const bar = $(".topbar");
+  if (!bar || $("#accountBox")) return;
+  const snap = Auth.snapshot();
+  if (!snap || snap.role === "root") return;
+  const box = document.createElement("div");
+  box.id = "accountBox";
+  box.className = "account-box";
+  const label = document.createElement("span");
+  label.className = "account-name";
+  label.title = `${snap.username}（${roleLabel(snap.role)}）`;
+  label.textContent = snap.username;
+  box.appendChild(label);
+  const out = document.createElement("button");
+  out.type = "button";
+  out.className = "btn-outline btn-sm";
+  out.id = "btnLogout";
+  out.textContent = "退出登录";
+  out.addEventListener("click", () => {
+    Auth.logout(() => XM.post("/auth/logout"));
+  });
+  box.appendChild(out);
+  bar.appendChild(box);
+}
+
+function roleLabel(role) {
+  return { root: "本机", admin: "管理员", operator: "操作员", visitor: "访客" }[role] || role;
 }

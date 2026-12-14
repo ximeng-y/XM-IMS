@@ -3,6 +3,7 @@
 
 import { XM } from "xm/api";
 import { UI, $, $$ } from "xm/ui";
+import { Auth } from "xm/auth";
 import { ShopContext } from "xm/shop-context";
 import { DeleteFlow } from "xm/components/delete-flow";
 import { SpuForm } from "xm/components/spu-form";
@@ -63,7 +64,10 @@ function cellHtml(col, spu) {
     case "name": return `<td title="${UI.esc(spu.name)}">${UI.esc(spu.name)}</td>`;
     case "sku_count": return `<td class="num">${spu.sku_count}</td>`;
     case "updated_at": return `<td class="muted">${UI.esc(UI.fmtTime(spu.updated_at))}</td>`;
-    case "actions": return `<td class="row-actions">
+    case "actions":
+      // 操作列按能力渲染：无 SPU 编辑权限时只读
+      if (!Auth.can(Auth.ACTIONS.SPU_UPDATE)) return `<td class="row-actions muted">—</td>`;
+      return `<td class="row-actions">
         <button type="button" class="btn-outline btn-sm" data-edit="${spu.id}">编辑</button>
         <button type="button" class="btn-outline btn-sm" data-rename="${spu.id}" data-name="${UI.esc(spu.name)}">改名</button>
         <button type="button" class="btn-outline btn-sm btn-danger-outline" data-del="${spu.id}" data-name="${UI.esc(spu.name)}" data-count="${spu.sku_count}">删除</button>
@@ -91,7 +95,10 @@ function render() {
     return;
   }
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="${keys.length}" class="t-empty">还没有 SPU；可点击「＋ 新建 SPU」创建，或在新建单品时按名称自动创建</td></tr>`;
+    const msg = Auth.can(Auth.ACTIONS.SPU_CREATE)
+      ? "还没有 SPU；可点击「＋ 新建 SPU」创建，或在新建单品时按名称自动创建"
+      : "这个店铺还没有 SPU。";
+    tbody.innerHTML = `<tr><td colspan="${keys.length}" class="t-empty">${msg}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map((s) =>
@@ -186,10 +193,15 @@ export const page = {
       location.href = `/inventory?spu_id=${row.dataset.spu}`;
     });
 
-    // 新建入口复用共享组件：成功提示由组件给出，这里只按返回值决定是否刷新列表
-    $("#btnNewSpu").addEventListener("click", async () => {
-      if (await SpuForm.openCreate({ fields: spuFieldsMeta })) loadSpus();
-    });
+    // 新建入口按能力隐藏；事件只在有权限时绑定
+    const newBtn = $("#btnNewSpu");
+    if (Auth.can(Auth.ACTIONS.SPU_CREATE)) {
+      newBtn.addEventListener("click", async () => {
+        if (await SpuForm.openCreate({ fields: spuFieldsMeta })) loadSpus();
+      });
+    } else {
+      newBtn.hidden = true;
+    }
 
     // 先取回本页已保存的列设置并应用，首次渲染就是用户上次的顺序
     await settings.ready();

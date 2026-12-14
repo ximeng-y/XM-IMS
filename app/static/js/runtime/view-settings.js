@@ -9,6 +9,7 @@
 
 import { XM } from "xm/api";
 import { UI } from "xm/ui";
+import { Auth } from "xm/auth";
 import { RightSidebar } from "xm/components/right-sidebar";
 import { ColumnSettings } from "xm/components/column-settings";
 
@@ -122,15 +123,29 @@ function create({ view, columns, groups, onApply }) {
   }
 
   function persist() {
+    // 非 root 不写当前主机列设置：界面上的顺序仍在本次会话内生效
+    if (!Auth.isRoot()) return;
     save(view, current).then((saved) => {
       // 只回写本页没有改动中的字段，避免把界面上的新顺序换成旧值
       current = { ...current, sidebar_width: saved.sidebar_width };
     }).catch((e) => UI.apiFail(e, "保存列设置失败"));
   }
 
-  // 首次进入页面：读一次已保存设置并应用；读取失败按默认列顺序继续
+  // 首次进入页面：读一次已保存设置并应用；读取失败按默认列顺序继续。
+  // 非 root 账号不读取也不保存当前主机的列设置：直接使用默认列，
+  // 不用 403 作为正常初始化流程。
   function ready() {
     if (pending) return pending;
+    if (!Auth.isRoot()) {
+      current = EMPTY();
+      const activeGroups = groupList();
+      const knownColumns = activeGroups
+        ? activeGroups.flatMap((group) => columnsOf(group))
+        : columnList();
+      apply(current, knownColumns);
+      pending = Promise.resolve(current);
+      return pending;
+    }
     pending = XM.get(`/view-settings/${view}`).then((data) => {
       current = inheritKeys(normalize(data), groupList());
     }).catch((e) => {

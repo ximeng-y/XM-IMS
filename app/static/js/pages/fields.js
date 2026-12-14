@@ -5,6 +5,7 @@
 
 import { XM } from "xm/api";
 import { UI, $, $$ } from "xm/ui";
+import { Auth } from "xm/auth";
 import { ShopContext } from "xm/shop-context";
 import { FormulaEditor } from "xm/components/formula-editor";
 import { DeleteFlow } from "xm/components/delete-flow";
@@ -56,6 +57,8 @@ async function loadFields() {
       tbody.innerHTML = `<tr><td colspan="8" class="t-empty">属性列表为空，请刷新页面后重试</td></tr>`;
       return;
     }
+    // 属性元数据对所有授权用户可读；管理入口只对有 field.manage 的账号显示
+    const canManage = Auth.can(Auth.ACTIONS.FIELD_MANAGE);
     tbody.innerHTML = data.fields.map((f, i) => {
       if (f.system) {
         return `<tr>
@@ -69,13 +72,15 @@ async function loadFields() {
         </tr>`;
       }
       // 计算字段无结构转换：公式、结果类型与精度都在「编辑公式」里改
-      const actions = f.computed
-        ? `<button type="button" class="btn-outline btn-sm" data-act="rename" data-idx="${i}">改名</button>
-           <button type="button" class="btn-outline btn-sm" data-act="formula" data-idx="${i}">编辑公式</button>
-           <button type="button" class="btn-danger-outline btn-sm" data-act="del" data-idx="${i}">删除</button>`
-        : `<button type="button" class="btn-outline btn-sm" data-act="rename" data-idx="${i}">改名</button>
-           <button type="button" class="btn-outline btn-sm" data-act="convert" data-idx="${i}">转换</button>
-           <button type="button" class="btn-danger-outline btn-sm" data-act="del" data-idx="${i}">删除</button>`;
+      const actions = !canManage
+        ? `<span class="muted">只读</span>`
+        : f.computed
+          ? `<button type="button" class="btn-outline btn-sm" data-act="rename" data-idx="${i}">改名</button>
+             <button type="button" class="btn-outline btn-sm" data-act="formula" data-idx="${i}">编辑公式</button>
+             <button type="button" class="btn-danger-outline btn-sm" data-act="del" data-idx="${i}">删除</button>`
+          : `<button type="button" class="btn-outline btn-sm" data-act="rename" data-idx="${i}">改名</button>
+             <button type="button" class="btn-outline btn-sm" data-act="convert" data-idx="${i}">转换</button>
+             <button type="button" class="btn-danger-outline btn-sm" data-act="del" data-idx="${i}">删除</button>`;
       return `<tr>
         <td><span class="badge">${f.computed ? "计算" : "自定义"}</span></td>
         <td class="num mono">${f.id}</td>
@@ -526,11 +531,17 @@ function setTarget(target) {
 export const page = {
   shell: true, shopContext: "required", requireSyncReady: true, autoUpdatePrompt: true,
   async init() {
-      if (ShopContext.currentId() === null) return;
+    if (ShopContext.currentId() === null) return;
 
-    $("#btnNewField").addEventListener("click", () => {
-      fieldDialog({ onSaved: () => loadFields() });
-    });
+    // 属性管理入口只在有权限时显示并绑定写回调；元数据本身对授权用户可读
+    const newFieldBtn = $("#btnNewField");
+    if (Auth.can(Auth.ACTIONS.FIELD_MANAGE)) {
+      newFieldBtn.addEventListener("click", () => {
+        fieldDialog({ onSaved: () => loadFields() });
+      });
+    } else {
+      newFieldBtn.hidden = true;
+    }
     $$("[data-field-target]").forEach((button) => {
       button.addEventListener("click", () => {
         if (button.dataset.fieldTarget !== currentTarget) {

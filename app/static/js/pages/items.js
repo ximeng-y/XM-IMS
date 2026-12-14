@@ -4,6 +4,7 @@
 
 import { XM } from "xm/api";
 import { UI, $, $$ } from "xm/ui";
+import { Auth } from "xm/auth";
 import { ShopContext } from "xm/shop-context";
 import { ItemForm } from "xm/components/item-form";
 import { DeleteFlow } from "xm/components/delete-flow";
@@ -134,6 +135,8 @@ function cellHtml(col, it, idx) {
              `<span class="muted mono" style="font-size:.75rem"> #${it.spu_id}</span></td>`;
     case "qty": return `<td class="num">${it.qty}</td>`;
     case "actions":
+      // 操作列按能力渲染：访客没有编辑删除，操作员也不能修改已有商品
+      if (!Auth.can(Auth.ACTIONS.SKU_UPDATE)) return `<td class="row-actions muted">—</td>`;
       return `<td class="row-actions">
         <button type="button" class="btn-outline btn-sm" data-idx="${idx}">编辑</button>
         <button type="button" class="btn-outline btn-sm btn-danger-outline" data-del="${idx}">删除</button>
@@ -186,6 +189,7 @@ function openCreateDialog() {
     onCreated: () => { offset = 0; loadItems(); },
     onSpuCreated: () => fillSpuSelects(),
     onSpusChanged: applySpus,
+    allowEditExisting: Auth.can(Auth.ACTIONS.SKU_UPDATE),
     // issue #33：同名提醒里选「编辑这个当前已有的 SKU」时打开同一个编辑小窗
     onEditExisting: (dup) => editFlow(dup),
   });
@@ -216,7 +220,13 @@ export const page = {
     $$("[data-open-columns]").forEach((b) =>
       b.addEventListener("click", () => settings.open()));
 
-    $("#btnNewItem").addEventListener("click", openCreateDialog);
+    // 新建入口按能力隐藏；事件只在有权限时绑定
+    const newBtn = $("#btnNewItem");
+    if (Auth.can(Auth.ACTIONS.SKU_CREATE)) {
+      newBtn.addEventListener("click", openCreateDialog);
+    } else {
+      newBtn.hidden = true;
+    }
     $("#btnFilter").addEventListener("click", () => { offset = 0; loadItems(); });
     $("#fltQ").addEventListener("keydown", (e) => {
       if (e.key === "Enter") { offset = 0; loadItems(); }

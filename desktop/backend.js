@@ -6,6 +6,7 @@
    - 使用随包 Python 与绝对 backend_runner.py，不寻找系统 Python / .venv
    - 两个进程都隐藏窗口，父进程管道关闭时 Python 自行正常退出 */
 const { spawn } = require("node:child_process");
+const crypto = require("node:crypto");
 const net = require("node:net");
 const fs = require("node:fs");
 const paths = require("./paths");
@@ -62,6 +63,8 @@ class Backend {
       // 程序根是固定安装根：局部 Git / GCM 与临时目录都围绕它定位
       XM_PROGRAM_ROOT: paths.installRoot,
       XM_DATA_ROOT: paths.dataRoot,
+      // 本次两个子进程共享的内部入口秘密；不落盘、不进入界面
+      XM_INTERNAL_ACCESS_SECRET: crypto.randomBytes(32).toString("hex"),
       PYTHONUTF8: "1",
       PYTHONDONTWRITEBYTECODE: "1",
     };

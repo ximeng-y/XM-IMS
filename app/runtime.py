@@ -14,6 +14,8 @@ import time
 from fastapi.responses import JSONResponse
 
 from . import db
+from .auth.middleware import install_identity
+from .auth.service import auth_service
 from .errors import ApiError, error_dict
 from .onboarding.backup import BackupOnboarding
 from .onboarding.first_use import FirstUse
@@ -156,6 +158,8 @@ async def lifespan(app):
     update.require_complete_installation()
     # 两个后端入口共用；仅在应用真正启动时检查，模块级锁防止重复线程。
     update.start_background_check()
+    # 账号库独立于业务代次：认证元数据在初始化与维护期间仍可读取
+    app.state.auth = auth_service()
     manager = SyncManager()
     setup = SyncSetup(manager)
     app.state.sync = manager
@@ -175,27 +179,40 @@ async def lifespan(app):
 
 
 def install(app):
-    """安装请求门禁；路由已由 app.api.v1 统一注册，这里不再挂载。"""
+    """安装请求门禁；路由已由 app.api.v1 统一注册，这里不再挂载。
+
+    身份安装在外层：先解析入口与主体，再做维护/试运行/业务就绪门禁。
+    """
     @app.middleware("http")
     async def guard(request, call_next):
+        # 认证是主机级元数据：登录、登出与当前主体不依赖业务代次，维护期间也可用
+        auth_metadata = request.url.path.startswith("/api/v1/auth/")
         # 更新响应仍可返回；其他业务、同步操作和单端口静态请求暂停到恢复/重启。
-        if request.url.path not in ("/api/v1/update/status", "/api/v1/update/install"):
+        if not auth_metadata and request.url.path not in (
+                "/api/v1/update/status", "/api/v1/update/install"):
             error = update.maintenance_error()
             if error:
                 return JSONResponse(status_code=503, content=error)
         # 首次启动确认前不开放业务写入：页面与只读设置仍可加载，本机更新设置除外；
         # 同步接口也按方法处理——读状态放行，写操作（含恢复）一律拒绝，避免在
         # 确认前改动数据指针
-        if _trial_active and request.method not in ("GET", "HEAD", "OPTIONS") \
+        if _trial_active and not auth_metadata \
+                and request.method not in ("GET", "HEAD", "OPTIONS") \
                 and not request.url.path.startswith("/api/v1/update/settings"):
             return JSONResponse(status_code=503, content=error_dict(
                 "UPDATE_TRIAL", "程序正在确认新版本，暂不能修改数据",
                 user_message="正在确认新版本，暂时不能修改数据",
                 user_hint="请稍候，确认完成后即可正常使用"))
-        if request.url.path.startswith("/api/v1/") and not request.url.path.startswith("/api/v1/sync/"):
+        # 账号授权按店铺 UID 解析，需要索引库；账号写入另由端点要求主机进程已取得
+        # 独占访问权（sync started），因此这里不额外放行账号路由
+        if request.url.path.startswith("/api/v1/") and not request.url.path.startswith("/api/v1/sync/") \
+                and not auth_metadata:
             if not db.business_ready and not request.url.path.startswith("/api/v1/update/"):
                 return JSONResponse(status_code=503, content=error_dict(
                     "SYNC_REQUIRED", "请先完成初始化或数据同步",
                     user_message="程序还没有完成初始化或数据同步",
                     user_hint="请先完成初始化或数据同步后再继续"))
         return await call_next(request)
+
+    # 最后加入，位于门禁外层：请求进入时先确定主体，结束后复原上下文
+    install_identity(app)

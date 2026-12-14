@@ -1,8 +1,13 @@
-"""自定义字段端点"""
+"""自定义字段端点
+
+读取保留给授权店铺内的用户（创建表单需要属性元数据）；全部写操作只允许
+root/admin（field.manage）。
+"""
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
+from ...auth.access import FIELD_MANAGE, require_action
 from ...schemas import (FieldCreate, FieldConvert, FieldFormulaIn, FieldList, FieldOut,
                         FieldRename, FieldWriteOut)
 from ...service import fields
@@ -10,10 +15,11 @@ from ..deps import require_shop
 
 router = APIRouter(prefix="/fields", tags=["自定义字段"])
 ShopDep = Annotated[int, Depends(require_shop)]
+Manager = Annotated[object, Depends(require_action(FIELD_MANAGE))]
 
 
 @router.post("", response_model=FieldWriteOut, summary="创建自定义字段（普通或数学计算）")
-def create_field(shop_id: ShopDep, body: FieldCreate, response: Response):
+def create_field(shop_id: ShopDep, body: FieldCreate, response: Response, _: Manager):
     """创建自定义字段；与系统字段（ID/名称/库存数量/SPU ID/SPU 名称）重名返回 409。
 
     不带 formula 时按普通字段创建，保持原有行为：返回 201，字段可手填值。
@@ -37,14 +43,14 @@ def list_fields(
 
 
 @router.patch("/{field_id}", response_model=FieldOut, summary="字段改名（数据不动）")
-def rename_field(shop_id: ShopDep, field_id: int, body: FieldRename):
+def rename_field(shop_id: ShopDep, field_id: int, body: FieldRename, _: Manager):
     """改名不影响公式引用：公式按 sync_uid 引用字段，界面重新读取元数据后显示新名称。"""
     return fields.rename_field(shop_id, field_id, body.name)
 
 
 @router.put("/{field_id}/formula", response_model=FieldWriteOut,
             summary="更新计算字段的公式与结果格式")
-def update_formula(shop_id: ShopDep, field_id: int, body: FieldFormulaIn):
+def update_formula(shop_id: ShopDep, field_id: int, body: FieldFormulaIn, _: Manager):
     """完整提交 formula/type/scale/allow_negative，整体替换该计算字段的定义。
 
     仅计算字段可用（普通字段返回 409 FORMULA_NOT_COMPUTED）；普通字段与计算字段不能互转。
@@ -56,7 +62,7 @@ def update_formula(shop_id: ShopDep, field_id: int, body: FieldFormulaIn):
 
 
 @router.post("/{field_id}/convert", response_model=None, summary="转换字段结构")
-def convert_field(shop_id: ShopDep, field_id: int, body: FieldConvert) -> Any:
+def convert_field(shop_id: ShopDep, field_id: int, body: FieldConvert, _: Manager) -> Any:
     """转换字段结构，返回转换报告：
     SKU 字段返回 affected_items，
     samples: [{item_id, item_name, old, new}]，其中 item_id 为单品标识
@@ -75,7 +81,7 @@ def convert_field(shop_id: ShopDep, field_id: int, body: FieldConvert) -> Any:
 
 
 @router.delete("/{field_id}", response_model=None, summary="删除字段")
-def delete_field(shop_id: ShopDep, field_id: int,
+def delete_field(shop_id: ShopDep, field_id: int, _: Manager,
                  confirm: bool = Query(default=False,
                                        description="必须显式传 true 才会执行删除")) -> Any:
     """删除自定义字段及其全部值（级联），返回 {deleted, field, deleted_values}"""

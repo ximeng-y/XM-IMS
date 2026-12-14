@@ -124,6 +124,21 @@ body {
 }
 .topbar button { white-space: nowrap; }
 .topbar .shop-box label { white-space: nowrap; margin: 0; }
+/* 顶栏账号区：远程账号名称与登出入口；本机 root 不显示登出 */
+.topbar .account-box {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+}
+.topbar .account-box .account-name {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .85rem;
+  color: var(--ink-soft);
+}
 
 /* 窄屏菜单按钮：三道杠用 CSS 绘制（::before/::after 各一杠），打开时交叉成 ×。
    桌面端不显示，只作为窄屏导航浮层的开关 */
@@ -587,6 +602,9 @@ dialog:has(> .dlg-body > .dlg-form-wide) { width: 32rem; }
   /* 店铺操作移到第一行右侧；宽度随内容，选择框限宽并允许收缩 */
   .topbar .shop-box { order: 1; margin-left: auto; flex: 0 1 auto; min-width: 0; gap: .4rem; }
   .topbar .shop-box select { flex: 0 1 auto; min-width: 4rem; max-width: min(13.75rem, 45vw); }
+  /* 账号区排在店铺操作之后，窄屏时长名称压缩显示 */
+  .topbar .account-box { order: 2; flex: 0 1 auto; min-width: 0; }
+  .topbar .account-box .account-name { max-width: 6rem; }
 
   /* 导航改为顶栏下方的浮层，打开时覆盖正文，不参与正文占位 */
   .sidenav {
