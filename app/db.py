@@ -216,15 +216,25 @@ def create_shop_db_file(shop_id: int, db_file: str) -> Database:
 
 
 def write_audit(conn: sqlite3.Connection, action: str, entity_type: str,
-                entity_id: int | None, detail: dict, entity_uid: str | None = None) -> None:
-    """主数据变更审计，与业务变更在同一事务内调用"""
+                entity_id: int | None, detail: dict, entity_uid: str | None = None,
+                actor=None) -> None:
+    """主数据变更审计，与业务变更在同一事务内调用
+
+    作者取当前请求的不可变快照；调用方已持有同一快照时可通过 actor 显式传入，
+    避免依赖 HTTP 对象或在事务中途重新解析身份。未传时读取纯身份 ContextVar。
+    """
+    if actor is None:
+        from .auth.identity import actor_snapshot
+        actor = actor_snapshot()
     table = {"item": "items", "spu": "spus", "field": "custom_fields"}.get(entity_type)
     if table and entity_uid is None:
         record = conn.execute(f"SELECT sync_uid FROM {table} WHERE id=?", (entity_id,)).fetchone()
         entity_uid = record[0] if record else None
     conn.execute(
-        "INSERT INTO audit_log (sync_uid, actor, action, entity_type, entity_id, entity_uid, detail, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (new_uid(), config.ACTOR, action, entity_type, entity_id, entity_uid,
+        "INSERT INTO audit_log (sync_uid, actor, actor_id, actor_role, action, entity_type, "
+        "entity_id, entity_uid, detail, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (new_uid(), actor.actor or actor.actor_name, actor.actor_id or None, actor.actor_role or None,
+         action, entity_type, entity_id, entity_uid,
          json.dumps(detail, ensure_ascii=False), config.now_iso()),
     )

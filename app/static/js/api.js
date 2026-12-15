@@ -23,8 +23,8 @@ class ApiFail extends Error {
   get displayHint() { return this.userHint || ""; }
 }
 
-// 认证与账号端点不需要店铺上下文；其余业务端点带当前店铺
-const NO_SHOP_PREFIXES = ["/shops", "/auth/", "/remote/"];
+// 认证与账号端点不需要店铺上下文；历史与主机日志按自身权限跨店查询，不自动带当前店铺
+const NO_SHOP_PREFIXES = ["/shops", "/auth/", "/remote/", "/operation-history", "/audit-logs"];
 
 async function api(method, path, body) {
   const headers = {};

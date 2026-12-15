@@ -1,12 +1,12 @@
 """同步数据目录的店铺库版本检查与新库初始化。
 
-新版库使用持久同步标识，结构版本为 5；旧目录不自动迁移。
+新版库使用持久同步标识，结构版本为 6；旧目录不自动迁移。
 历史迁移函数保留供旧版本维护参考，当前入口只接受当前版本。
 """
 from . import schema
 
 # 当前店铺库结构版本；SHOP_DDL 建出的新库直接标记为该值
-CURRENT_VERSION = 5
+CURRENT_VERSION = 6
 
 # 可直接升级的最低版本：v0/v1/v2 属旧目录骨架库，不属于新同步数据目录，一律拒绝
 MIN_UPGRADABLE_VERSION = 3
@@ -170,4 +170,17 @@ def _v5_targets(conn) -> None:
         (old_seq,))
 
 
-UPGRADES = {2: _v2_sku_seq, 4: _v4_formula, 5: _v5_targets}
+def _v6_actors(conn) -> None:
+    """v5 → v6：movements 与 audit_log 末尾追加可空作者快照两列。
+
+    只做 ADD COLUMN，不重建表；旧记录的 actor 原文与业务数据保持原样，两新列为 NULL。
+    """
+    for table in ("movements", "audit_log"):
+        columns = _columns(conn, table)
+        if "actor_id" not in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN actor_id TEXT")
+        if "actor_role" not in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN actor_role TEXT")
+
+
+UPGRADES = {2: _v2_sku_seq, 4: _v4_formula, 5: _v5_targets, 6: _v6_actors}

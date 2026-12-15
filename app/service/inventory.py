@@ -7,7 +7,8 @@
 """
 from decimal import Decimal, ROUND_HALF_UP
 
-from .. import config, db
+from .. import db
+from ..auth.identity import actor_snapshot
 from ..config import now_iso
 from ..errors import ApiError
 from ..schemas import AdjustIn, InboundIn, OutboundIn
@@ -58,6 +59,8 @@ def _execute_movement(shop_id: int, *, item_ref: str, mtype: str, qty_delta: int
     qty_delta 为 None 时表示盘点（由 target_qty 计算增量）。
     """
     d = db.shop_db(shop_id)
+    # 写操作期间作者是请求主体；本模块不直接读取请求对象，快照由纯身份入口给出
+    author = actor_snapshot()
     with d.lock, d.conn:
         item = _item_or_404(d.conn, item_ref)
         item_id = item["id"]
@@ -90,7 +93,8 @@ def _execute_movement(shop_id: int, *, item_ref: str, mtype: str, qty_delta: int
                     "channel": getattr(payload, "channel", None),
                     "customer": getattr(payload, "customer", None),
                     "note": payload.note,
-                    "actor": config.ACTOR, "created_at": ts}
+                    "actor": author.actor, "actor_id": author.actor_id or None,
+                    "actor_role": author.actor_role or None, "created_at": ts}
         if qty_delta is not None and mtype == "adjust":
             movement["target_qty"] = payload.target_qty
 
@@ -104,7 +108,9 @@ def _execute_movement(shop_id: int, *, item_ref: str, mtype: str, qty_delta: int
             d.conn, item_id=item_id, mtype=mtype, qty_delta=qty_delta, unit_price=cents,
             batch_no=movement["batch_no"], supplier=movement["supplier"],
             channel=movement["channel"], customer=movement["customer"], note=movement["note"],
-            idempotency_key=payload.idempotency_key, actor=config.ACTOR, created_at=ts)
+            idempotency_key=payload.idempotency_key, actor=author.actor,
+            actor_id=author.actor_id or None, actor_role=author.actor_role or None,
+            created_at=ts)
         return {"movement": movement, "current_qty": new_qty,
                 "idempotent_replay": False, "dry_run": False}
 

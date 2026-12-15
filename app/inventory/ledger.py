@@ -12,15 +12,18 @@ def append_movement(conn, *, item_id: int, mtype: str, qty_delta: int,
                     supplier: str | None = None, channel: str | None = None,
                     customer: str | None = None, note: str | None = None,
                     idempotency_key: str | None = None, actor: str,
+                    actor_id: str | None = None, actor_role: str | None = None,
                     created_at: str) -> int:
     """追加一条流水，返回插入后的整数 movement ID
 
     unit_price 为已经换算完成的分币单价（int，元 × 100），不是元的浮点值。
+    actor 为发生时可读名称，actor_id/actor_role 为服务层给出的作者快照；
+    本模块不读取请求、会话或账号库。
     """
     cur = conn.execute(
         "INSERT INTO movements (sync_uid, item_id, type, qty, unit_price, batch_no, supplier, "
-        "channel, customer, note, idempotency_key, actor, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "channel, customer, note, idempotency_key, actor, actor_id, actor_role, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (db.new_uid(), item_id, mtype, qty_delta, unit_price, batch_no, supplier,
-         channel, customer, note, idempotency_key, actor, created_at))
+         channel, customer, note, idempotency_key, actor, actor_id, actor_role, created_at))
     return cur.lastrowid

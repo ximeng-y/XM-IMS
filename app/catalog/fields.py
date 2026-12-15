@@ -108,7 +108,11 @@ def resolve_value_fields(conn, values: dict, target: str = "sku") -> dict:
 
 
 def set_value(conn, entity_id: int, field_row, value) -> dict:
-    """写入/清除单个字段值。value=None 表示清除；计算字段一律拒绝。"""
+    """写入/清除单个字段值。value=None 表示清除；计算字段一律拒绝。
+
+    返回 detail：真实写入返回 old/new；清除返回 action=clear；写相同值或清除不存在
+    的值不执行任何 UPDATE/DELETE，返回 action=no_change（调用方据此跳过审计）。
+    """
     target = validate_target(field_row["target"])
     spec = VALUE_TABLES[target]
     if field_row["formula_json"]:
@@ -121,7 +125,14 @@ def set_value(conn, entity_id: int, field_row, value) -> dict:
             user_hint="请修改公式引用的源字段值；如需调整该字段本身，请使用「属性」页的「编辑公式」")
 
     ename, table = spec["entity_column"], spec["table"]
+    old = conn.execute(
+        f"SELECT value_int, value_text FROM {table} "
+        f"WHERE {ename} = ? AND field_id = ?",
+        (entity_id, field_row["id"])).fetchone()
     if value is None:
+        # 清除一个本来就不存在的值不是业务变更，不重复写审计
+        if old is None:
+            return {"field": field_row["name"], "action": "no_change", "target": target}
         conn.execute(
             f"DELETE FROM {table} WHERE {ename} = ? AND field_id = ?",
             (entity_id, field_row["id"]))
@@ -140,21 +151,21 @@ def set_value(conn, entity_id: int, field_row, value) -> dict:
                       fieldtypes.TYPE_LABELS.get(field_row["type"], field_row["type"]) +
                       (f"（{field_row['scale']} 位小数）"
                        if field_row["type"] == "decimal" else ""))
-    old = conn.execute(
-        f"SELECT value_int, value_text FROM {table} "
-        f"WHERE {ename} = ? AND field_id = ?",
-        (entity_id, field_row["id"])).fetchone()
     v_int, v_text = (None, display) if field_row["type"] == "string" else (encoded, None)
+    old_display = None
+    if old is not None:
+        old_stored = old["value_int"] if old["value_int"] is not None else old["value_text"]
+        old_display = fieldtypes.decode(field_row["type"], field_row["scale"], old_stored)
+        # 按编码后的存储值判断是否真的变化，避免「12.30 → 12.3」这类显示差异重复记审计
+        if old["value_int"] == v_int and old["value_text"] == v_text:
+            return {"field": field_row["name"], "old": old_display, "new": display,
+                    "action": "no_change", "target": target}
     conn.execute(
         f"INSERT INTO {table} ({ename}, field_id, value_int, value_text) "
         "VALUES (?, ?, ?, ?) "
         f"ON CONFLICT ({ename}, field_id) DO UPDATE "
         "SET value_int = excluded.value_int, value_text = excluded.value_text",
         (entity_id, field_row["id"], v_int, v_text))
-    old_display = None
-    if old is not None:
-        old_stored = old["value_int"] if old["value_int"] is not None else old["value_text"]
-        old_display = fieldtypes.decode(field_row["type"], field_row["scale"], old_stored)
     return {"field": field_row["name"], "old": old_display, "new": display, "target": target}
 
 

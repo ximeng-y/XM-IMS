@@ -12,7 +12,8 @@ SPU 时 SKU 的显示编号会随之变化，历史流水显示的是当前归�
 的 load_values 出口给出（values 放显示数值，calculations 放格式化文本与单元格
 错误）；其值不可手填或清除，set_value 一律拒绝。
 """
-from .. import config, db
+from .. import db
+from ..auth.identity import actor_snapshot
 from ..catalog import fields
 from ..catalog.item_refs import existing_hint, existing_user_hint, format_item_ref, resolve_item_ref
 from ..config import now_iso
@@ -63,8 +64,11 @@ def create_item(shop_id: int, payload: ItemCreate) -> dict:
                        user_message=f"新建时这些字段不能留空值：{'、'.join(null_fields)}",
                        user_hint="新建时请直接填写字段值；清除值只在编辑已有单品时使用")
     d = db.shop_db(shop_id)
+    # 建号、初始库存与审计使用同一个请求作者快照
+    author = actor_snapshot()
     with d.lock, d.conn:
-        spu_id, spu_created = spus.resolve_spu(d.conn, payload.spu_id, payload.spu_name)
+        spu_id, spu_created = spus.resolve_spu(d.conn, payload.spu_id, payload.spu_name,
+                                               actor=author)
         by_name = fields.resolve_value_fields(d.conn, payload.values)
         blocked = [k for k in payload.values if by_name[k]["formula_json"]]
         if blocked:
@@ -86,10 +90,12 @@ def create_item(shop_id: int, payload: ItemCreate) -> dict:
         # 流水，不直接写任何数量字段。
         if payload.qty > 0:
             append_movement(d.conn, item_id=item_id, mtype="in", qty_delta=payload.qty,
-                            note=INITIAL_QTY_NOTE, actor=config.ACTOR, created_at=ts)
+                            note=INITIAL_QTY_NOTE, actor=author.actor,
+                            actor_id=author.actor_id or None,
+                            actor_role=author.actor_role or None, created_at=ts)
         db.write_audit(d.conn, "item_create", "item", item_id,
                        {"name": name, "spu_id": spu_id, "spu_auto_created": spu_created,
-                        "initial_qty": payload.qty})
+                        "initial_qty": payload.qty}, actor=author)
         item = _load_item(d.conn, item_id)
     item["spu_auto_created"] = spu_created
     return item
@@ -141,6 +147,7 @@ def get_item(shop_id: int, item_ref: str) -> dict:
 def patch_item(shop_id: int, item_ref: str, payload: ItemPatch) -> dict:
     body = payload.model_dump(exclude_unset=True)
     d = db.shop_db(shop_id)
+    author = actor_snapshot()
     with d.lock, d.conn:
         item_id = resolve_item_ref(d.conn, item_ref)
         row = d.conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
@@ -154,13 +161,14 @@ def patch_item(shop_id: int, item_ref: str, payload: ItemPatch) -> dict:
 
         new_spu = row["spu_id"]
         if body.get("spu_id") is not None or body.get("spu_name") is not None:
-            new_spu, _ = spus.resolve_spu(d.conn, body.get("spu_id"), body.get("spu_name"))
+            new_spu, _ = spus.resolve_spu(d.conn, body.get("spu_id"), body.get("spu_name"),
+                                          actor=author)
 
         if new_name is not None and new_name != row["name"]:
             d.conn.execute("UPDATE items SET name = ?, updated_at = ? WHERE id = ?",
                            (new_name, now_iso(), item_id))
             db.write_audit(d.conn, "item_rename", "item", item_id,
-                           {"old": row["name"], "new": new_name})
+                           {"old": row["name"], "new": new_name}, actor=author)
             changed = True
 
         if new_spu != row["spu_id"]:
@@ -172,7 +180,7 @@ def patch_item(shop_id: int, item_ref: str, payload: ItemPatch) -> dict:
             db.write_audit(d.conn, "item_spu_relink", "item", item_id,
                            {"old_spu_id": row["spu_id"], "new_spu_id": new_spu,
                             "old_ref": format_item_ref(row["spu_id"], row["seq"]),
-                            "new_ref": format_item_ref(new_spu, new_seq)})
+                            "new_ref": format_item_ref(new_spu, new_seq)}, actor=author)
             changed = True
 
         values = body.get("values")
@@ -180,10 +188,14 @@ def patch_item(shop_id: int, item_ref: str, payload: ItemPatch) -> dict:
             by_name = fields.resolve_value_fields(d.conn, values)
             for fname, v in values.items():
                 detail = fields.set_value(d.conn, item_id, by_name[fname], v)
+                if detail.get("action") == "no_change":
+                    # 写相同值或清除不存在的值不是真实变更：不写审计、不改 updated_at
+                    continue
                 if detail.get("action") == "clear":
-                    db.write_audit(d.conn, "field_clear", "item", item_id, detail)
+                    db.write_audit(d.conn, "field_clear", "item", item_id, detail, actor=author)
                 else:
-                    db.write_audit(d.conn, "field_value_change", "item", item_id, detail)
+                    db.write_audit(d.conn, "field_value_change", "item", item_id, detail,
+                                   actor=author)
                 changed = True
 
         if changed:
@@ -206,6 +218,7 @@ def delete_item(shop_id: int, item_ref: str, confirm: bool) -> dict:
                        user_message="删除单品需要再次确认",
                        user_hint="删除后不可恢复，请在确认框中确认删除")
     d = db.shop_db(shop_id)
+    author = actor_snapshot()
     with d.lock, d.conn:
         item_id = resolve_item_ref(d.conn, item_ref)
         row = d.conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
@@ -234,7 +247,7 @@ def delete_item(shop_id: int, item_ref: str, confirm: bool) -> dict:
         db.write_audit(d.conn, "item_delete", "item", item_id,
                        {"name": row["name"], "spu_id": row["spu_id"],
                         "ref": format_item_ref(row["spu_id"], row["seq"]),
-                        "deleted_values": values_deleted})
+                        "deleted_values": values_deleted}, actor=author)
         d.conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
     return {"deleted": True, "item": item_ref, "name": row["name"],
             "spu_id": row["spu_id"], "deleted_values": values_deleted}

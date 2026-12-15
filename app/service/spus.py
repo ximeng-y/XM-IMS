@@ -4,6 +4,7 @@ SPU 自身没有库存流水，库存仍由所属 SKU 的不可变流水汇总�
 存放于 spu_custom_values，计算属性由 catalog.fields 按所属 SPU 上下文求值。
 """
 from .. import db
+from ..auth.identity import actor_snapshot
 from ..catalog import fields
 from ..catalog.item_refs import format_item_ref
 from ..config import now_iso
@@ -88,6 +89,7 @@ def create_spu(shop_id: int, name: str, values: dict | None = None) -> dict:
     _validate_create_values(values)
     d = db.shop_db(shop_id)
     ts = now_iso()
+    author = actor_snapshot()
     with d.lock, d.conn:
         _ensure_name_free(d.conn, name)
         by_name = _resolve_writable_values(d.conn, values)
@@ -97,10 +99,9 @@ def create_spu(shop_id: int, name: str, values: dict | None = None) -> dict:
         spu_id = cur.lastrowid
         applied = []
         for field_name, value in values.items():
-            detail = fields.set_value(d.conn, spu_id, by_name[field_name], value)
-            applied.append(detail)
+            applied.append(fields.set_value(d.conn, spu_id, by_name[field_name], value))
         db.write_audit(d.conn, "spu_create", "spu", spu_id,
-                       {"name": name, "values": applied})
+                       {"name": name, "values": applied}, actor=author)
         spu = _load_spu(d.conn, spu_id)
     return spu
 
@@ -170,6 +171,7 @@ def get_spu(shop_id: int, spu_id: int) -> dict:
 def update_spu(shop_id: int, spu_id: int, payload) -> dict:
     body = payload.model_dump(exclude_unset=True)
     d = db.shop_db(shop_id)
+    author = actor_snapshot()
     with d.lock, d.conn:
         row = _load_spu_ref(d.conn, spu_id)
         if row is None:
@@ -187,7 +189,7 @@ def update_spu(shop_id: int, spu_id: int, payload) -> dict:
                     "UPDATE spus SET name = ?, updated_at = ? WHERE id = ?",
                     (new_name, now_iso(), spu_id))
                 db.write_audit(d.conn, "spu_rename", "spu", spu_id,
-                               {"old": row["name"], "new": new_name})
+                               {"old": row["name"], "new": new_name}, actor=author)
                 changed = True
 
         values = body.get("values")
@@ -195,8 +197,11 @@ def update_spu(shop_id: int, spu_id: int, payload) -> dict:
             by_name = _resolve_writable_values(d.conn, values)
             for field_name, value in values.items():
                 detail = fields.set_value(d.conn, spu_id, by_name[field_name], value)
+                if detail.get("action") == "no_change":
+                    # 写相同值或清除不存在的值不算业务变更，不写审计也不更新 updated_at
+                    continue
                 action = "field_clear" if detail.get("action") == "clear" else "field_value_change"
-                db.write_audit(d.conn, action, "spu", spu_id, detail)
+                db.write_audit(d.conn, action, "spu", spu_id, detail, actor=author)
                 changed = True
 
         if changed:
@@ -219,8 +224,11 @@ class _RenamePayload:
         return {"name": self.name}
 
 
-def resolve_spu(conn, spu_id: int | None, spu_name: str | None) -> tuple[int, bool]:
-    """解析单品应挂载的 SPU：spu_id 优先；spu_name 精确匹配则复用，无则自动新建。"""
+def resolve_spu(conn, spu_id: int | None, spu_name: str | None, *, actor=None) -> tuple[int, bool]:
+    """解析单品应挂载的 SPU：spu_id 优先；spu_name 精确匹配则复用，无则自动新建。
+
+    actor 由调用方传入同一请求的作者快照，自动新建 SPU 的审计与随后创建 SKU 一致。
+    """
     if spu_id is not None:
         row = conn.execute("SELECT id FROM spus WHERE id = ?", (spu_id,)).fetchone()
         if row is None:
@@ -244,7 +252,7 @@ def resolve_spu(conn, spu_id: int | None, spu_name: str | None) -> tuple[int, bo
             "INSERT INTO spus (sync_uid, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
             (db.new_uid(), spu_name, ts, ts))
         db.write_audit(conn, "spu_create", "spu", cur.lastrowid,
-                       {"name": spu_name, "via": "item_auto_create"})
+                       {"name": spu_name, "via": "item_auto_create"}, actor=actor)
         return cur.lastrowid, True
     raise ApiError("ITEM_SPU_REQUIRED", "单品必须指定 SPU",
                    hint="请求体中 spu_id 与 spu_name 二选一必填；"
@@ -261,6 +269,7 @@ def delete_spu(shop_id: int, spu_id: int, confirm: bool) -> dict:
                        user_message="删除 SPU 需要再次确认",
                        user_hint="删除后不可恢复，请在确认框中删除")
     d = db.shop_db(shop_id)
+    author = actor_snapshot()
     with d.lock, d.conn:
         row = _load_spu_ref(d.conn, spu_id)
         if row is None:
@@ -278,7 +287,7 @@ def delete_spu(shop_id: int, spu_id: int, confirm: bool) -> dict:
             "SELECT COUNT(*) FROM spu_custom_values WHERE spu_id = ?", (spu_id,)).fetchone()[0]
         d.conn.execute("DELETE FROM spu_custom_values WHERE spu_id = ?", (spu_id,))
         db.write_audit(d.conn, "spu_delete", "spu", spu_id,
-                       {"name": row["name"], "deleted_values": values_deleted})
+                       {"name": row["name"], "deleted_values": values_deleted}, actor=author)
         d.conn.execute("DELETE FROM spus WHERE id = ?", (spu_id,))
     return {"deleted": True, "spu_id": spu_id, "name": row["name"],
             "deleted_values": values_deleted}
