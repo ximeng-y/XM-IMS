@@ -20,7 +20,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 # 页面与组件只用稳定名互相导入，版本号集中在这里；任何文件内容有实质改动都必须更新它自己的版本，
 # 只改启动入口的版本不足以让浏览器更新已缓存的子模块。
 MODULES = {
-    "xm/api": ("/static/js/api.js", 7),
+    "xm/api": ("/static/js/api.js", 8),
     "xm/ui": ("/static/js/ui.js", 22),
     "xm/auth": ("/static/js/runtime/auth.js", 3),
     "xm/shop-context": ("/static/js/runtime/shop-context.js", 1),
@@ -29,7 +29,7 @@ MODULES = {
     "xm/runtime/desktop": ("/static/js/runtime/desktop.js", 2),
     "xm/runtime/view-settings": ("/static/js/runtime/view-settings.js", 5),
     "xm/responsive": ("/static/js/runtime/responsive.js", 3),
-    "xm/shell": ("/static/js/runtime/shell.js", 3),
+    "xm/shell": ("/static/js/runtime/shell.js", 4),
     "xm/components/context-menu": ("/static/js/components/context-menu.js", 3),
     "xm/components/local-backups": ("/static/js/components/local-backups.js", 2),
     "xm/components/delete-flow": ("/static/js/components/delete-flow.js", 2),
@@ -47,6 +47,7 @@ MODULES = {
     "xm/components/ops-forms": ("/static/js/components/ops-forms.js", 11),
     "xm/components/dependency-install": ("/static/js/components/dependency-install.js", 2),
     "xm/components/backup-tools": ("/static/js/components/backup-tools.js", 3),
+    "xm/components/shop-access-picker": ("/static/js/components/shop-access-picker.js", 1),
     "xm/pages/login": ("/static/js/pages/login.js", 1),
     "xm/pages/overview": ("/static/js/pages/overview.js", 10),
     "xm/pages/inventory": ("/static/js/pages/inventory.js", 23),
@@ -60,6 +61,7 @@ MODULES = {
     "xm/pages/shops": ("/static/js/pages/shops.js", 6),
     "xm/pages/sync": ("/static/js/pages/sync.js", 18),
     "xm/pages/settings": ("/static/js/pages/settings.js", 5),
+    "xm/pages/remote": ("/static/js/pages/remote.js", 2),
     "xm/onboarding/wizard": ("/static/onboarding/wizard.js", 2),
     "xm/onboarding/backup": ("/static/onboarding/backup.js", 6),
     "xm/onboarding/first-use": ("/static/onboarding/first-use.js", 6),
@@ -83,6 +85,7 @@ STYLES = {
     "css/pages/overview": ("/static/css/pages/overview.css", 1),
     "css/pages/shops": ("/static/css/pages/shops.css", 5),
     "css/pages/sync": ("/static/css/pages/sync.css", 2),
+    "css/pages/remote": ("/static/css/pages/remote.css", 1),
     "css/pages/login": ("/static/css/pages/login.css", 1),
     "css/onboarding": ("/static/onboarding/onboarding.css", 5),
 }
@@ -124,6 +127,7 @@ PAGES = {
              "styles": ("css/components/progress-view", "css/pages/sync", "css/onboarding")},
     "settings": {"module": "xm/pages/settings",
                  "styles": ("css/components/progress-view",)},
+    "remote": {"module": "xm/pages/remote", "styles": ("css/pages/remote",)},
     "login": {"module": "xm/pages/login", "styles": ("css/pages/login",)},
     "onboarding": {"module": "xm/onboarding/first-use", "styles": ("css/onboarding",)},
 }
@@ -162,6 +166,7 @@ router.get("/shops", response_class=HTMLResponse)(_page("shops.html", "shops"))
 
 router.get("/sync", response_class=HTMLResponse)(_page("sync.html", "sync"))
 router.get("/settings", response_class=HTMLResponse)(_page("settings.html", "settings"))
+router.get("/remote", response_class=HTMLResponse)(_page("remote.html", "remote"))
 router.get("/login", response_class=HTMLResponse)(_page("login.html", "login"))
 router.get("/onboarding", response_class=HTMLResponse)(
     _page("onboarding/first-use.html", "onboarding"))

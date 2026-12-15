@@ -21,7 +21,8 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import web
-from .api.access import local_request, update_request, view_settings_request
+from .api.access import (local_request, remote_request, update_request,
+                         view_settings_request)
 from .auth.access import (ENTRY_LOCAL, ENTRY_REMOTE, internal_secret, sign_context)
 from .auth.middleware import request_is_local
 from .version import APP_VERSION
@@ -42,7 +43,7 @@ PUBLIC_PREFIXES = ("/static/",)
 _FORWARD_HEADERS = (
     "content-type", "content-disposition", "accept",
     "x-shop-id", "x-api-token", "authorization", "x-idempotency-key", "x-xm-sync", "x-xm-update",
-    "x-xm-view-settings", "cookie", "origin",
+    "x-xm-view-settings", "x-xm-remote", "cookie", "origin",
 )
 
 # 需要原样透传给浏览器的响应头：多条 Set-Cookie 必须逐条保留，不能合并成字典
@@ -169,6 +170,9 @@ def create_web_app(access_mode: str = ACCESS_LOCAL,
             update_request(request, trust_context=False)
         if path.startswith("view-settings/"):
             view_settings_request(request, trust_context=False)
+        if path in ("remote/lan", "remote/state"):
+            # 连接配置只属于本机；远程账号与店铺授权端点不受此限制
+            remote_request(request, trust_context=False)
         entry = _entry_kind(request, remote)
         context = _entry_context(request, entry)
         # 远程入口没有签名就无法证明来源：后端会按回环代理误判为本机 root

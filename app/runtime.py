@@ -20,6 +20,7 @@ from .auth.service import auth_service
 from .errors import ApiError, error_dict
 from .onboarding.backup import BackupOnboarding
 from .onboarding.first_use import FirstUse
+from .remote import RemoteAccessManager
 from .service import update
 from .sync.manager import SyncManager
 from .sync.setup import SyncSetup
@@ -169,6 +170,9 @@ async def lifespan(app):
     app.state.sync_setup = setup
     app.state.onboarding_backup = BackupOnboarding(manager)
     app.state.onboarding_first_use = FirstUse(setup)
+    # 远程入口：每次启动都从关闭开始，不读取上次的开放状态
+    remote = RemoteAccessManager()
+    app.state.remote = remote
     stop = asyncio.Event()
     task = asyncio.create_task(_run(manager, stop))
     try:
@@ -178,6 +182,8 @@ async def lifespan(app):
         if _trial_control is not None:
             _trial_control.stop()
         await task
+        # 退出时先停止远程开放，再收尾同步管理器；账号、会话与业务数据不受影响
+        await remote.shutdown()
         await asyncio.to_thread(manager.stop)
 
 

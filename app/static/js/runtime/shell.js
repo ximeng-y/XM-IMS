@@ -112,11 +112,17 @@ export function installShell() {
   applyHistoryNav();
 }
 
-// 主机维护入口（程序更新设置）只对 root 显示；同步入口由 xm/sync 按同一能力隐藏
+// 主机维护入口（程序更新设置）只对 root 显示；同步入口由 xm/sync 按同一能力隐藏。
+// 「远程连接」root 与 admin 可见：admin 只调整操作员/访客的可见店铺，页面内再按能力分区
 function applyMaintenanceNav() {
-  if (Auth.isRoot()) return;
-  const link = document.querySelector('[data-nav="settings"]');
-  if (link) link.hidden = true;
+  if (!Auth.isRoot()) {
+    const link = document.querySelector('[data-nav="settings"]');
+    if (link) link.hidden = true;
+  }
+  if (!Auth.isRoot() && !Auth.can(Auth.ACTIONS.SHOP_ACCESS_MANAGE)) {
+    const remote = document.querySelector('[data-nav="remote"]');
+    if (remote) remote.hidden = true;
+  }
 }
 
 // 历史入口按查看历史的动作决定：没有该能力的账号（访客）不显示
