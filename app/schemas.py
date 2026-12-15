@@ -316,6 +316,8 @@ class MovementOut(BaseModel):
     note: Optional[str] = None
     target_qty: Optional[int] = Field(default=None, description="仅盘点调整：目标库存")
     actor: str
+    actor_id: Optional[str] = Field(default=None, description="稳定主体 ID；旧记录为 null")
+    actor_role: Optional[str] = Field(default=None, description="操作时身份；旧记录为 null")
     created_at: str
 
 
@@ -343,3 +345,65 @@ class OverviewOut(BaseModel):
     anomaly_items: int = Field(description="命中任一异常规则的 SKU 数量，条目级去重")
     anomalies: list[AnomalyRuleOut] = Field(
         description="按规则细分的异常条目计数；各规则条目取并集后等于 anomaly_items")
+
+
+# ---------- 操作历史（业务历史与主机日志分开声明） ----------
+
+
+class HistoryActor(BaseModel):
+    account: str = Field(description="稳定账号 ID；旧本机记录为 legacy:local，系统记录为 system:sync")
+    name: Optional[str] = Field(default=None, description="记录中的发生时名称")
+    role: Optional[str] = Field(default=None, description="操作时身份；系统或旧记录为 null")
+
+
+class HistoryActorList(BaseModel):
+    actors: list[HistoryActor]
+
+
+class OperationHistoryRecord(BaseModel):
+    source: Literal["movement", "audit"] = Field(description="来源：库存流水或主数据审计")
+    uid: str = Field(description="来源记录的稳定标识 sync_uid")
+    created_at: str
+    shop_id: int
+    shop_uid: str = Field(description="店铺稳定标识；改号后仍指向同一间店铺")
+    shop_name: str
+    action: str = Field(description="动作标识，如 movement.in、item_create、field_value_change")
+    entity_type: str
+    entity_id: Optional[Union[int, str]] = Field(
+        default=None, description="发生时编号；对象删除或改号后仅作历史展示")
+    entity_uid: Optional[str] = Field(default=None, description="对象稳定标识，按它关联当前对象")
+    entity_name: Optional[str] = Field(default=None, description="流水所属单品名称")
+    detail: dict[str, Any] = Field(default_factory=dict, description="原始详情")
+    actor: str = Field(description="发生时名称原文")
+    account: str = Field(description="稳定账号 ID，可用于按账号筛选")
+    actor_role: Optional[str] = Field(default=None, description="操作时身份；旧记录为 null")
+
+
+class OperationHistoryPage(BaseModel):
+    records: list[OperationHistoryRecord]
+    total: int = Field(description="权限与筛选范围内的记录总数")
+
+
+class AuditLogActor(BaseModel):
+    account: str
+    name: Optional[str] = None
+    role: Optional[str] = None
+
+
+class AuditActorList(BaseModel):
+    actors: list[AuditLogActor]
+
+
+class AuditLogRecord(BaseModel):
+    event_id: Optional[str] = None
+    created_at: str
+    action: Optional[str] = Field(default=None, description="如 auth.login、account.create")
+    actor: dict[str, Any] = Field(default_factory=dict,
+                                  description="事件发生时的主体快照 {id, name, role}")
+    target: dict[str, Any] = Field(default_factory=dict, description="非敏感目标信息")
+    changes: dict[str, Any] = Field(default_factory=dict, description="非敏感变更标记")
+
+
+class AuditLogPage(BaseModel):
+    records: list[AuditLogRecord]
+    total: int

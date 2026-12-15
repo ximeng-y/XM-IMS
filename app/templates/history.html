@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}历史{% endblock %}
+{% block nav %}history{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>历史</h1>
+    <div class="sub">业务操作历史与主机操作日志分开显示，筛选与分页互不影响</div>
+  </div>
+</div>
+
+<section class="panel" id="bizPanel">
+  <h2>业务操作历史</h2>
+  <div class="form-grid">
+    <div>
+      <label for="bizShop">店铺</label>
+      <select id="bizShop"><option value="">全部店铺</option></select>
+    </div>
+    <div>
+      <label for="bizAccount">账号</label>
+      <select id="bizAccount"><option value="">全部账号</option></select>
+    </div>
+    <div>
+      <label for="bizRole">操作时身份</label>
+      <select id="bizRole">
+        <option value="">全部身份</option>
+        <option value="root">本机</option>
+        <option value="admin">管理员</option>
+        <option value="operator">操作员</option>
+      </select>
+    </div>
+    <div>
+      <label for="bizStart">开始时间</label>
+      <input type="datetime-local" id="bizStart">
+    </div>
+    <div>
+      <label for="bizEnd">结束时间（不含）</label>
+      <input type="datetime-local" id="bizEnd">
+    </div>
+    <div><button id="bizQuery" type="button" class="btn-outline btn-sm">查询</button></div>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr>
+        <th class="num">时间</th><th>店铺</th><th>操作</th><th>对象</th>
+        <th>详情</th><th>操作者</th><th>身份</th>
+      </tr></thead>
+      <tbody id="bizRows"><tr><td colspan="7" class="t-empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="pager" id="bizPager"></div>
+</section>
+
+<section class="panel" id="auditPanel" hidden>
+  <h2>主机操作日志</h2>
+  <div class="form-grid">
+    <div>
+      <label for="auditAccount">账号</label>
+      <select id="auditAccount"><option value="">全部账号</option></select>
+    </div>
+    <div>
+      <label for="auditRole">操作时身份</label>
+      <select id="auditRole">
+        <option value="">全部身份</option>
+        <option value="root">本机</option>
+        <option value="admin">管理员</option>
+        <option value="operator">操作员</option>
+      </select>
+    </div>
+    <div>
+      <label for="auditStart">开始时间</label>
+      <input type="datetime-local" id="auditStart">
+    </div>
+    <div>
+      <label for="auditEnd">结束时间（不含）</label>
+      <input type="datetime-local" id="auditEnd">
+    </div>
+    <div><button id="auditQuery" type="button" class="btn-outline btn-sm">查询</button></div>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr>
+        <th class="num">时间</th><th>操作</th><th>目标</th><th>变更</th><th>操作者</th><th>身份</th>
+      </tr></thead>
+      <tbody id="auditRows"><tr><td colspan="6" class="t-empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="pager" id="auditPager"></div>
+</section>
+
+<div class="panel" id="noHistoryPanel" hidden>
+  <p class="muted">当前账号没有查看历史的权限。</p>
+</div>
+{% endblock %}

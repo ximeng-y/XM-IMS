@@ -14,6 +14,7 @@ import time
 from fastapi.responses import JSONResponse
 
 from . import db
+from .audit import management
 from .auth.middleware import install_identity
 from .auth.service import auth_service
 from .errors import ApiError, error_dict
@@ -161,6 +162,8 @@ async def lifespan(app):
     update.start_background_check()
     # 账号库独立于业务代次：认证元数据在初始化与维护期间仍可读取
     app.state.auth = auth_service()
+    # 主机级 Audit Logs 也不依赖业务代次：在接收任何管理操作之前装好 recorder
+    management.install()
     manager = SyncManager()
     setup = SyncSetup(manager)
     app.state.sync = manager
@@ -213,7 +216,10 @@ def install(app):
         # 独占访问权（sync started），因此这里不额外放行账号路由
         if request.url.path.startswith("/api/v1/") and not request.url.path.startswith("/api/v1/sync/") \
                 and not auth_metadata:
-            if not db.business_ready and not request.url.path.startswith("/api/v1/update/"):
+            # 主机级 Audit Logs 不读业务代次：店铺数据未就绪时仍可查询；业务历史仍要求就绪
+            host_only = request.url.path.startswith("/api/v1/audit-logs")
+            if not db.business_ready and not host_only \
+                    and not request.url.path.startswith("/api/v1/update/"):
                 return JSONResponse(status_code=503, content=error_dict(
                     "SYNC_REQUIRED", "请先完成初始化或数据同步",
                     user_message="程序还没有完成初始化或数据同步",

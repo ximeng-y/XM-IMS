@@ -48,6 +48,16 @@ def load(root):
                         fail("SNAPSHOT_INVALID", "v5 字段定义缺少必要列",
                              user_message="字段定义的同步数据不完整",
                              user_hint="请在另一台设备上重新同步一次")
+                if table in ("movements", "audit_log"):
+                    # v3~v5 没有作者快照两列：旧行按 NULL 补齐，使同一历史行不因版本差异
+                    # 被误判为不可变冲突；v6 快照缺列仍是格式错误
+                    if version < 6:
+                        row.setdefault("actor_id", None)
+                        row.setdefault("actor_role", None)
+                    elif "actor_id" not in row or "actor_role" not in row:
+                        fail("SNAPSHOT_INVALID", "v6 流水或审计缺少作者快照列",
+                             user_message="流水与操作记录的同步数据不完整",
+                             user_hint="请在另一台设备上重新同步一次")
                 if "id" in row:
                     row["_id"] = row.pop("id")
                 for column, target in REFERENCES.get(table, {}).items():
@@ -518,7 +528,8 @@ class Merger:
         for (_, token), keys in groups.items():
             if len(keys) < 2:
                 continue
-            payload = lambda row: {k: v for k, v in row.items() if k not in TECHNICAL | {"actor"}}
+            payload = lambda row: {k: v for k, v in row.items()
+                                   if k not in TECHNICAL | {"actor", "actor_id", "actor_role"}}
             remote_first = sorted(keys, key=lambda k: k not in sides[2])
             if len({dump(payload(result[k])) for k in keys}) == 1:
                 keep = remote_first[0]
@@ -567,7 +578,8 @@ class Merger:
                     "sync_uid": uid, "_id": 0, "item_id": item, "type": "adjust", "qty": target - current[(database, item)],
                     "unit_price": None, "batch_no": None, "supplier": None, "channel": None, "customer": None,
                     "note": "同步冲突复核后的库存调整", "idempotency_key": "sync:" + uid,
-                    "actor": "sync:user", "created_at": self.timestamp}
+                    "actor": "sync:user", "actor_id": "system:sync", "actor_role": None,
+                    "created_at": self.timestamp}
 
     def materialize(self, result, directory):
         directory = Path(directory)
@@ -640,8 +652,9 @@ class Merger:
                         conn.execute("INSERT INTO " + snapshot.quote(table) + " (" + ",".join(map(snapshot.quote, columns)) + ") VALUES (" + ",".join("?" for _ in columns) + ")", [row[c] for c in columns])
                 if kind == "shop":
                     uid = uuid.uuid5(uuid.NAMESPACE_URL, self.session + database + ":audit").hex
-                    conn.execute("INSERT INTO audit_log(sync_uid,actor,action,entity_type,entity_id,entity_uid,detail,created_at) VALUES (?,?,?,?,?,?,?,?)",
-                                 (uid, "sync:user", "sync_merge", "sync", None, None,
+                    # 合并记录是系统生成，不改成执行恢复的当前账号
+                    conn.execute("INSERT INTO audit_log(sync_uid,actor,actor_id,actor_role,action,entity_type,entity_id,entity_uid,detail,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                 (uid, "sync:user", "system:sync", None, "sync_merge", "sync", None, None,
                                   dump({"session": self.session, "renumber": [r for r in self.renumber if r["database"] == database]}), self.timestamp))
                 for table in {t for m in self.models for t in m["metas"].get(database, {}).get("sequences", {})}:
                     high = max(m["metas"].get(database, {}).get("sequences", {}).get(table, 0) for m in self.models)

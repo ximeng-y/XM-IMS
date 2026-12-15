@@ -109,6 +109,7 @@ export function installShell() {
   bindTopbar();
   installAccountBox();
   applyMaintenanceNav();
+  applyHistoryNav();
 }
 
 // 主机维护入口（程序更新设置）只对 root 显示；同步入口由 xm/sync 按同一能力隐藏。
@@ -122,6 +123,13 @@ function applyMaintenanceNav() {
     const remote = document.querySelector('[data-nav="remote"]');
     if (remote) remote.hidden = true;
   }
+}
+
+// 历史入口按查看历史的动作决定：没有该能力的账号（访客）不显示
+function applyHistoryNav() {
+  if (Auth.can(Auth.ACTIONS.HISTORY_READ) || Auth.can(Auth.ACTIONS.AUDIT_READ)) return;
+  const link = document.querySelector('[data-nav="history"]');
+  if (link) link.hidden = true;
 }
 
 // 顶栏账号区：显示远程账号名称与登出入口。本机 root 免登录，不占顶栏位置。

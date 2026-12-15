@@ -1,0 +1,5 @@
+/* 历史页：两个分区共用一套列宽策略
+
+   业务区 7 列、主机区 6 列，均为文本列。给「时间」定宽避免被挤成两行，
+   其余列平分余量；详情与目标列本身可能较长，交给 .table-scroll 的省略号裁剪。 */
+body[data-page="history"] .table-scroll th:nth-child(1) { width: 11rem; }

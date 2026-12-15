@@ -14,10 +14,10 @@ from .common import fail
 from ..storage.files import atomic_json, dump, read_json
 
 FORMAT = 1
-# 当前导出版本：索引库 1、店铺库 5（字段按 SKU/SPU 归属，新增 SPU 值表）
-VERSIONS = {"index": 1, "shop": 5}
-# 旧店铺库按已验证结构重建后，统一走 migrate_connection 升到 v5
-READABLE_VERSIONS = {"index": (1,), "shop": (3, 4, 5)}
+# 当前导出版本：索引库 1、店铺库 6（流水与审计末尾带作者快照两列）
+VERSIONS = {"index": 1, "shop": 6}
+# 旧店铺库按已验证结构重建后，统一走 migrate_connection 升到当前版本
+READABLE_VERSIONS = {"index": (1,), "shop": (3, 4, 5, 6)}
 VALUE_TABLES = {"custom_values", "spu_custom_values"}
 
 
@@ -74,21 +74,23 @@ def expected(kind):
 
 
 def _known_catalogs(kind):
-    """允许出现的 catalog 白名单：标准 v5/v4/v3、v3 执行 ALTER 后的 v4，
-    以及旧结构经过权威迁移入口生成的 v5。
+    """允许出现的 catalog 白名单：标准 v6/v5/v4/v3、v3 执行 ALTER 后的 v4，
+    以及旧结构经过权威迁移入口生成的各版本结构。
 
     SQLite 会把 ADD COLUMN 后的建表语句按原文本重新保存，所以「v3 + ALTER」与
     「直接建 v4」的 SQL 文本不同。两者都是合法结构，不能只认其中一种，也不能
     放宽成忽略 CHECK、外键等细节的松散比较。v4→v5 会重命名临时表，最终建表 SQL
     带有 SQLite 自动添加的引号，也需要与新建 v5 分开作为确定的结构模板。
+    v5→v6 只追加可空列，同样会留下「ALTER 后的原文」与「直接建 v6」两种合法文本。
     """
     if kind == "index":
         return [_template(schema.INDEX_DDL)]
-    return [_template(schema.SHOP_DDL), _template(schema.SHOP_DDL_V4),
-            _template(schema.SHOP_DDL_V3),
+    return [_template(schema.SHOP_DDL), _template(schema.SHOP_DDL_V5),
+            _template(schema.SHOP_DDL_V4), _template(schema.SHOP_DDL_V3),
             _template(schema.SHOP_DDL_V3, alter=True),
             _template(schema.SHOP_DDL_V4, migrate_from=4),
-            _template(schema.SHOP_DDL_V3, migrate_from=3)]
+            _template(schema.SHOP_DDL_V3, migrate_from=3),
+            _template(schema.SHOP_DDL_V5, migrate_from=5)]
 
 
 def strip_comments(sql):

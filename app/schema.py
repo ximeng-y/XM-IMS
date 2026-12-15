@@ -12,7 +12,9 @@ entity_id 与 detail 原文保持不可变，本次编号变化另记于 sync_me
   仅计算字段使用 decimal/percent 结果类型，不向 type 的 CHECK 增加 formula 项。
   计算字段不落 custom_values 行。
 - v5：自定义字段增加 sku/spu 归属，字段名按归属唯一；新增 SPU 值表。
-SHOP_DDL_V3 / SHOP_DDL_V4 保留为已知旧快照的校验依据，当前 SHOP_DDL 即 v5。
+- v6：movements 与 audit_log 末尾追加可空 actor_id / actor_role，记录稳定主体 ID
+  与操作发生时身份；旧记录两列保持 NULL，原 actor 文本不动。
+SHOP_DDL_V3 / SHOP_DDL_V4 / SHOP_DDL_V5 保留为已知旧快照的校验依据，当前 SHOP_DDL 即 v6。
 """
 
 INDEX_DDL = """
@@ -156,5 +158,37 @@ CREATE INDEX IF NOT EXISTS idx_spu_values_field ON spu_custom_values(field_id);
     return script
 
 
-# 当前店铺库模板（v5）
-SHOP_DDL = _shop_v5(SHOP_DDL_V4)
+# v5：字段按归属唯一，并新增 SPU 值表（旧快照校验依据）
+SHOP_DDL_V5 = _shop_v5(SHOP_DDL_V4)
+
+
+def _shop_v6(script: str) -> str:
+    """把 v5 模板中的流水与审计表升级到 v6：末尾追加作者快照两列。
+
+    只在表末尾追加可空列，不重建表，旧记录的 actor 原文与两新列的 NULL 都保持原样。
+    """
+    script = script.replace(
+        """  actor TEXT NOT NULL DEFAULT 'local',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mov_item ON movements(item_id, created_at);""",
+        """  actor TEXT NOT NULL DEFAULT 'local',
+  created_at TEXT NOT NULL,
+  actor_id TEXT,             -- 稳定主体 ID（root、账号 UUID、system:sync）；旧记录为 NULL
+  actor_role TEXT            -- 操作发生时身份；系统或旧记录为 NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mov_item ON movements(item_id, created_at);""")
+    script = script.replace(
+        """  detail TEXT NOT NULL,      -- JSON，如 {"field":"售价","old":"12.34","new":"13.50"}
+  created_at TEXT NOT NULL
+);""",
+        """  detail TEXT NOT NULL,      -- JSON，如 {"field":"售价","old":"12.34","new":"13.50"}
+  created_at TEXT NOT NULL,
+  actor_id TEXT,             -- 稳定主体 ID；旧记录为 NULL
+  actor_role TEXT            -- 操作发生时身份；系统或旧记录为 NULL
+);""")
+    return script
+
+
+# 当前店铺库模板（v6）
+SHOP_DDL = _shop_v6(SHOP_DDL_V5)
