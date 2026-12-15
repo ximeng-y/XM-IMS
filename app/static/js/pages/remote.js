@@ -17,6 +17,7 @@ const ROLE_LABEL = { admin: "管理员", operator: "操作员", visitor: "访客
 
 const RemotePage = (() => {
   let shops = [];
+  let shopsLoaded = false;
   let accounts = [];
   let lan = null;
 
@@ -28,12 +29,28 @@ const RemotePage = (() => {
   async function loadShops() {
     const data = await XM.get("/shops");
     shops = data.shops || [];
+    shopsLoaded = true;
   }
 
   async function loadAccounts() {
     const data = await XM.get("/remote/accounts");
     accounts = data.accounts || [];
     renderAccounts();
+  }
+
+  // 授权保存依赖完整店铺选项：读取失败时不能把空列表当成「没有店铺」，
+  // 否则以「仅指定店铺」保存会用空集合清掉账号原有授权
+  async function ensureShopsLoaded() {
+    if (shopsLoaded) return true;
+    try {
+      await loadShops();
+      // 晚到的店铺选项把已有授权从 #编号 还原成店铺名
+      if (accounts.length) renderAccounts();
+      return true;
+    } catch (e) {
+      UI.apiFail(e, "读取店铺列表失败，暂时无法调整店铺授权");
+      return false;
+    }
   }
 
   function scopeText(account) {
@@ -110,7 +127,8 @@ const RemotePage = (() => {
     });
   }
 
-  function createAccount() {
+  async function createAccount() {
+    if (!(await ensureShopsLoaded())) return;
     const wrap = document.createElement("div");
     wrap.innerHTML = `
       <label for="acName">账号名</label>
@@ -222,7 +240,8 @@ const RemotePage = (() => {
     setTimeout(() => $("#pwValue", wrap).focus(), 50);
   }
 
-  function editShops(account) {
+  async function editShops(account) {
+    if (!(await ensureShopsLoaded())) return;
     const wrap = document.createElement("div");
     wrap.innerHTML = `<div id="esShops"></div><div id="esResult" class="result-box error-box" hidden></div>`;
     const { dlg, foot } = UI.baseDialog(`「${account.username}」的可见店铺`, wrap);
@@ -388,11 +407,8 @@ const RemotePage = (() => {
       return;
     }
 
-    try {
-      await loadShops();
-    } catch (e) {
-      UI.apiFail(e, "读取店铺列表失败");
-    }
+    // 店铺列表失败不影响账号列表与内网开关；授权弹窗在保存前会重新确认选项可用
+    await ensureShopsLoaded();
 
     // 账号区：root 可管理全部；admin 只调整 operator/visitor 的可见店铺
     $("#accountPanel").hidden = false;

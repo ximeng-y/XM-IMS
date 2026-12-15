@@ -13,6 +13,8 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
+import threading
 from dataclasses import dataclass
 
 from ..errors import ApiError
@@ -137,15 +139,37 @@ ENTRY_REMOTE = "remote"
 
 
 def internal_secret() -> str | None:
-    """本次父子进程共享的内部秘密；未注入时返回 None。
+    """本次进程使用的内部秘密；既没有注入也没有生成时返回 None。
 
     None 表示当前是本机直连/单进程形态：页面与 API 之间不需要签名上下文，
     API 按真实回环客户端判断本机 root。需要区分远程入口的部署（launcher、
-    桌面外壳、远程模式工厂）必须注入该环境变量。
+    桌面外壳）必须注入该环境变量；合并入口由 ensure_process_secret 在进程内
+    生成一次。
     """
     import os
 
-    return os.environ.get(SECRET_ENV) or None
+    return os.environ.get(SECRET_ENV) or _PROCESS_SECRET
+
+
+_PROCESS_SECRET: str | None = None
+_PROCESS_SECRET_LOCK = threading.Lock()
+
+
+def ensure_process_secret() -> str:
+    """取本次进程的内部秘密，缺失时生成一次。
+
+    合并入口（app.main）的页面、代理与 API 在同一个进程：远程应用的签名与
+    验签共用这份进程级秘密，因此只需要进程内一致，不写环境变量、不落盘。
+    双进程启动器与桌面外壳已注入时直接沿用注入值，不覆盖。
+    """
+    global _PROCESS_SECRET
+    existing = internal_secret()
+    if existing:
+        return existing
+    with _PROCESS_SECRET_LOCK:
+        if _PROCESS_SECRET is None:
+            _PROCESS_SECRET = secrets.token_hex(32)
+        return _PROCESS_SECRET
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ import urllib.parse
 
 import uvicorn
 
-from ..auth.access import internal_secret
+from ..auth.access import ensure_process_secret
 from ..errors import ApiError, error_payload
 from . import ingress
 
@@ -44,14 +44,6 @@ def _target_error() -> ApiError:
         "REMOTE_TARGET_UNAVAILABLE", "远程入口没有可用的内部 API 地址", status=503,
         hint="需要启动器注入的 XM_API_BASE，或本进程真实监听端口推导出的 127.0.0.1 目标",
         user_message="远程访问暂时无法准备",
-        user_hint="请通过启动器或桌面程序重新打开 XM-IMS")
-
-
-def _trust_error() -> ApiError:
-    return ApiError(
-        "REMOTE_TRUST_UNAVAILABLE", "缺少内部入口秘密，无法安全提供远程访问", status=503,
-        hint="远程模式应用依赖 XM_INTERNAL_ACCESS_SECRET 区分本机与远程入口",
-        user_message="远程访问暂时无法开启",
         user_hint="请通过启动器或桌面程序重新打开 XM-IMS")
 
 
@@ -145,8 +137,9 @@ class RemoteAccessManager:
             if self._lan_state in (STATE_STARTING, STATE_ON):
                 # 监听正在使用既有应用：不热替换，避免已建立的连接中途改指向
                 return self._api_base or base
-            if not internal_secret():
-                raise _trust_error()
+            # 远程应用与同进程 API 必须共用一份内部秘密：合并入口没有注入时
+            # 在这里生成进程级秘密，签名与验签仍然对得上
+            ensure_process_secret()
             self._application = ingress.create_remote_application(base)
             self._api_base = base
         return base

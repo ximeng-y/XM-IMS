@@ -60,7 +60,7 @@ MODULES = {
     "xm/pages/shops": ("/static/js/pages/shops.js", 6),
     "xm/pages/sync": ("/static/js/pages/sync.js", 18),
     "xm/pages/settings": ("/static/js/pages/settings.js", 5),
-    "xm/pages/remote": ("/static/js/pages/remote.js", 1),
+    "xm/pages/remote": ("/static/js/pages/remote.js", 2),
     "xm/onboarding/wizard": ("/static/onboarding/wizard.js", 2),
     "xm/onboarding/backup": ("/static/onboarding/backup.js", 6),
     "xm/onboarding/first-use": ("/static/onboarding/first-use.js", 6),
