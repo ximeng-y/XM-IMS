@@ -101,7 +101,9 @@ def read_all() -> list[dict]:
     except OSError as exc:
         raise unreadable(str(exc))
     records = []
-    for number, line in enumerate(text.splitlines(), start=1):
+    # 只按写入端使用的 LF 切分：账号名里的 U+2028、U+2029、U+0085 属于合法 JSON 内容，
+    # splitlines() 会把它们当作换行把记录拆断，导致整份日志无法查询
+    for number, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         try:

@@ -56,7 +56,7 @@ MODULES = {
     "xm/pages/spus": ("/static/js/pages/spus.js", 13),
     "xm/pages/fields": ("/static/js/pages/fields.js", 16),
     "xm/pages/movements": ("/static/js/pages/movements.js", 5),
-    "xm/pages/history": ("/static/js/pages/history.js", 1),
+    "xm/pages/history": ("/static/js/pages/history.js", 2),
     "xm/pages/shops": ("/static/js/pages/shops.js", 6),
     "xm/pages/sync": ("/static/js/pages/sync.js", 18),
     "xm/pages/settings": ("/static/js/pages/settings.js", 5),

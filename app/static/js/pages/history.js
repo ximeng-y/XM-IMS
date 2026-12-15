@@ -47,9 +47,10 @@ function textCell(value) {
   return text ? `<td title="${UI.esc(text)}">${UI.esc(text)}</td>` : `<td class="muted">—</td>`;
 }
 
-function accountLabel(actor) {
-  if (SPECIAL_ACCOUNTS[actor.account]) return SPECIAL_ACCOUNTS[actor.account];
-  return actor.name || actor.account;
+/* 操作者列显示记录自身保存的发生时名称；特殊历史标识给出说明，稳定 ID 只作兜底 */
+function accountLabel(record) {
+  if (SPECIAL_ACCOUNTS[record.account]) return SPECIAL_ACCOUNTS[record.account];
+  return record.actor || record.account;
 }
 
 function detailText(record) {
@@ -111,10 +112,10 @@ function auditFields(source) {
 
 /* ---------- 业务操作历史 ---------- */
 
-const biz = { offset: 0, loading: false };
+const biz = { offset: 0, loading: false, pending: false };
 
-function bizParams() {
-  const params = new URLSearchParams({ offset: String(biz.offset), limit: String(LIMIT) });
+function bizParams(offset) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(LIMIT) });
   const shop = $("#bizShop").value;
   const account = $("#bizAccount").value;
   const role = $("#bizRole").value;
@@ -147,19 +148,22 @@ function renderBiz(records) {
 }
 
 async function loadBiz() {
-  if (biz.loading) return;
+  // 加载期间的新筛选或翻页不丢弃：记下待查，本次结束后按最新条件重新请求
+  if (biz.loading) { biz.pending = true; return; }
   biz.loading = true;
   const tbody = $("#bizRows");
+  const offset = biz.offset;  // 本次请求固定页码与筛选，避免结果与分页器错位
   try {
-    const data = await XM.get("/operation-history?" + bizParams());
+    const data = await XM.get("/operation-history?" + bizParams(offset));
     renderBiz(data.records);
-    UI.renderPager("#bizPager", { offset: biz.offset, limit: LIMIT, total: data.total },
+    UI.renderPager("#bizPager", { offset, limit: LIMIT, total: data.total },
       (go) => { biz.offset = go; loadBiz(); });
   } catch (e) {
     tbody.innerHTML = `<tr><td colspan="7" class="t-empty">加载失败：${UI.esc(e.display || e.message)}</td></tr>`;
     UI.apiFail(e);
   } finally {
     biz.loading = false;
+    if (biz.pending) { biz.pending = false; loadBiz(); }
   }
 }
 
@@ -190,10 +194,10 @@ async function loadBizActors() {
 
 /* ---------- 主机操作日志 ---------- */
 
-const audit = { offset: 0, loading: false };
+const audit = { offset: 0, loading: false, pending: false };
 
-function auditParams() {
-  const params = new URLSearchParams({ offset: String(audit.offset), limit: String(LIMIT) });
+function auditParams(offset) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(LIMIT) });
   const account = $("#auditAccount").value;
   const role = $("#auditRole").value;
   const start = toIso($("#auditStart").value);
@@ -226,19 +230,22 @@ function renderAudit(records) {
 }
 
 async function loadAudit() {
-  if (audit.loading) return;
+  // 与业务区一致：加载期间的新条件记下待查，结束后按最新条件重新请求
+  if (audit.loading) { audit.pending = true; return; }
   audit.loading = true;
   const tbody = $("#auditRows");
+  const offset = audit.offset;
   try {
-    const data = await XM.get("/audit-logs?" + auditParams());
+    const data = await XM.get("/audit-logs?" + auditParams(offset));
     renderAudit(data.records);
-    UI.renderPager("#auditPager", { offset: audit.offset, limit: LIMIT, total: data.total },
+    UI.renderPager("#auditPager", { offset, limit: LIMIT, total: data.total },
       (go) => { audit.offset = go; loadAudit(); });
   } catch (e) {
     tbody.innerHTML = `<tr><td colspan="6" class="t-empty">加载失败：${UI.esc(e.display || e.message)}</td></tr>`;
     UI.apiFail(e);
   } finally {
     audit.loading = false;
+    if (audit.pending) { audit.pending = false; loadAudit(); }
   }
 }
 
