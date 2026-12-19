@@ -29,7 +29,7 @@ MODULES = {
     "xm/runtime/desktop": ("/static/js/runtime/desktop.js", 2),
     "xm/runtime/view-settings": ("/static/js/runtime/view-settings.js", 5),
     "xm/responsive": ("/static/js/runtime/responsive.js", 3),
-    "xm/shell": ("/static/js/runtime/shell.js", 5),
+    "xm/shell": ("/static/js/runtime/shell.js", 6),
     "xm/components/context-menu": ("/static/js/components/context-menu.js", 3),
     "xm/components/local-backups": ("/static/js/components/local-backups.js", 2),
     "xm/components/delete-flow": ("/static/js/components/delete-flow.js", 2),

@@ -210,7 +210,12 @@ function installAccountBox() {
     if (!box.contains(e.target)) closeMenu();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !menu.hidden) closeMenu({ focusTrigger: true });
+    if (e.defaultPrevented) return;
+    if (e.key === "Escape" && !menu.hidden) {
+      // 消费本次 Esc：右侧栏等其它浮层看到 defaultPrevented 后不再跟着关闭
+      e.preventDefault();
+      closeMenu({ focusTrigger: true });
+    }
   });
 
   box.append(trigger, menu);
