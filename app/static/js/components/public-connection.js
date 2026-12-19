@@ -49,8 +49,9 @@ const PublicConnection = (() => {
 
     let config = { address: "", has_key: false };
     let publicState = null;
-    let busy = false;
-    let actionText = "";
+    let connecting = false;
+    let disconnecting = false;
+    let cancelRequested = false;
     let polling = false;
     let destroyed = false;
     let pollTimer = null;
@@ -92,14 +93,16 @@ const PublicConnection = (() => {
     }
 
     function updateControls() {
+      const busy = connecting || disconnecting;
       addressInput.disabled = busy;
       keyInput.disabled = busy;
       connectBtn.disabled = busy;
       const st = publicState ? publicState.status : "closed";
       const enabled = !!(publicState && publicState.enabled);
-      disconnectBtn.disabled = busy || (!enabled && st === "closed");
-      connectBtn.textContent = busy && actionText === "connect" ? "正在连接…" : "确认连接";
-      disconnectBtn.textContent = busy && actionText === "disconnect" ? "正在关闭…" : "关闭";
+      // 连接等待期间保留关闭按钮，用户可取消尚未完成的首次握手
+      disconnectBtn.disabled = disconnecting || (!enabled && st === "closed" && !connecting);
+      connectBtn.textContent = connecting ? "正在连接…" : "确认连接";
+      disconnectBtn.textContent = disconnecting ? "正在关闭…" : "关闭";
     }
 
     function renderState(state) {
@@ -194,7 +197,7 @@ const PublicConnection = (() => {
     }
 
     async function saveAndConnect() {
-      if (busy) return;
+      if (connecting || disconnecting) return;
       const address = addressInput.value.trim();
       const key = keyInput.value;
       if (!address) {
@@ -202,8 +205,8 @@ const PublicConnection = (() => {
         addressInput.focus();
         return;
       }
-      busy = true;
-      actionText = "connect";
+      connecting = true;
+      cancelRequested = false;
       showError("");
       updateControls();
       try {
@@ -211,23 +214,33 @@ const PublicConnection = (() => {
         if (key) body.key = key;
         const saved = await XM.put("/remote/public/config", body);
         applyConfig(saved);
+        if (cancelRequested) {
+          await refreshState();
+          return;
+        }
         const state = await XM.post("/remote/public/connect");
+        if (cancelRequested) {
+          // 关闭请求可能先于连接请求抵达后端；此时补发关闭确保最终关闭
+          const closed = await XM.post("/remote/public/disconnect");
+          renderState(closed.public);
+          return;
+        }
         renderState(state.public);
         UI.ok("公网访问已开启");
       } catch (e) {
         await refreshState();
-        showError(e.display || e.message, e.displayHint);
+        if (!cancelRequested) showError(e.display || e.message, e.displayHint);
       } finally {
-        busy = false;
-        actionText = "";
+        connecting = false;
+        cancelRequested = false;
         updateControls();
       }
     }
 
     async function disconnect() {
-      if (busy) return;
-      busy = true;
-      actionText = "disconnect";
+      if (disconnecting) return;
+      if (connecting) cancelRequested = true;
+      disconnecting = true;
       showError("");
       updateControls();
       try {
@@ -238,8 +251,7 @@ const PublicConnection = (() => {
         await refreshState();
         showError(e.display || e.message, e.displayHint);
       } finally {
-        busy = false;
-        actionText = "";
+        disconnecting = false;
         updateControls();
       }
     }
@@ -248,10 +260,10 @@ const PublicConnection = (() => {
     disconnectBtn.addEventListener("click", disconnect);
     addressInput.addEventListener("input", () => {
       refreshWarning();
-      if (!busy) showError("");
+      if (!connecting && !disconnecting) showError("");
     });
     keyInput.addEventListener("input", () => {
-      if (!busy) showError("");
+      if (!connecting && !disconnecting) showError("");
     });
 
     function stopPolling() {

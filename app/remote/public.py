@@ -256,9 +256,10 @@ class PublicConnector:
             supervisor = asyncio.create_task(self._supervise(generation, first))
             with self._lock:
                 self._supervisor = supervisor
-            problem = await first
-            if problem is not None:
-                raise problem.api
+        # 首次握手结果在锁外等待：关闭操作可取得操作锁并取消该任务
+        problem = await first
+        if problem is not None:
+            raise problem.api
 
     async def disconnect(self) -> None:
         async with self._op_lock:

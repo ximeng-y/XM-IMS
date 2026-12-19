@@ -1,7 +1,7 @@
 """标准库 HTTP 控制传输：阻塞请求包装为可在 async 任务中调用。
 
 - 每次控制请求使用独立连接（poll、ack、results 互不阻塞），可从其它线程
-  close() 关闭所有活动连接来中断正在等待的 poll
+  close() 中断所有活动请求的底层 socket，包括正在读取响应的 poll
 - TLS 使用默认证书校验；不提供忽略证书或代理兼容分支
 - 不记录请求体、Authorization、Key 或响应正文
 """
@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import http.client
 import json
+import socket
 import ssl
 import threading
 import urllib.parse
@@ -47,7 +48,8 @@ class RelayTransport:
         if self._scheme not in ("http", "https") or not self._host:
             raise TransportError("公网地址不合法")
         self._lock = threading.Lock()
-        self._active: set = set()
+        # 记录每个活动请求实际使用的底层 socket；响应阶段连接对象可能已丢弃引用
+        self._active: dict = {}
         self._closed = False
 
     @property
@@ -72,21 +74,37 @@ class RelayTransport:
         if token:
             headers["Authorization"] = f"Bearer {token}"
         connection = self._make_connection(timeout)
-        with self._lock:
-            if self._closed:
-                connection.close()
-                raise TransportError("控制连接已关闭")
-            self._active.add(connection)
+        response = None
         try:
-            connection.request(method, CONTROL_PREFIX + suffix, body=body, headers=headers)
-            response = connection.getresponse()
-            raw = response.read()
-            status = response.status
-        except (OSError, http.client.HTTPException, ssl.SSLError, ValueError) as exc:
-            raise TransportError(f"控制请求失败：{type(exc).__name__}") from exc
+            with self._lock:
+                if self._closed:
+                    raise TransportError("控制连接已关闭")
+            try:
+                connection.connect()
+            except (OSError, http.client.HTTPException, ssl.SSLError, ValueError) as exc:
+                raise TransportError(f"控制请求失败：{type(exc).__name__}") from exc
+            sock = connection.sock
+            with self._lock:
+                if self._closed:
+                    raise TransportError("控制连接已关闭")
+                # Connection: close 时 getresponse 会清空 connection.sock，
+                # 保存底层 socket 才能在关闭时中断正在读取响应的线程
+                self._active[connection] = sock
+            try:
+                connection.request(method, CONTROL_PREFIX + suffix, body=body, headers=headers)
+                response = connection.getresponse()
+                raw = response.read()
+                status = response.status
+            except (OSError, http.client.HTTPException, ssl.SSLError, ValueError) as exc:
+                raise TransportError(f"控制请求失败：{type(exc).__name__}") from exc
         finally:
             with self._lock:
-                self._active.discard(connection)
+                self._active.pop(connection, None)
+            if response is not None:
+                try:
+                    response.close()
+                except OSError:
+                    pass
             try:
                 connection.close()
             except OSError:
@@ -119,23 +137,19 @@ class RelayTransport:
             self._request_sync, method, suffix, payload, token, timeout)
 
     def close(self) -> None:
-        """关闭全部活动连接并阻止新请求；可重复调用。"""
+        """中断全部活动请求的底层 socket 并阻止新请求；可重复调用。"""
         with self._lock:
             self._closed = True
-            connections = list(self._active)
+            sockets = list(self._active.values())
             self._active.clear()
-        for connection in connections:
-            sock = getattr(connection, "sock", None)
-            if sock is not None:
-                try:
-                    sock.shutdown(2)
-                except OSError:
-                    pass
-                try:
-                    sock.close()
-                except OSError:
-                    pass
+        for sock in sockets:
+            if sock is None:
+                continue
             try:
-                connection.close()
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                sock.close()
             except OSError:
                 pass
