@@ -130,29 +130,93 @@ function applyHistoryNav() {
   }
 }
 
-// 顶栏账号区：显示远程账号名称与登出入口。本机 root 免登录，不占顶栏位置。
+// 顶栏账号区：用户图标与账号名称可点击展开下拉菜单。本机 root 免登录，不占顶栏位置。
 function installAccountBox() {
   const bar = $(".topbar");
   if (!bar || $("#accountBox")) return;
   const snap = Auth.snapshot();
   if (!snap || snap.role === "root") return;
+
   const box = document.createElement("div");
   box.id = "accountBox";
   box.className = "account-box";
-  const label = document.createElement("span");
-  label.className = "account-name";
-  label.title = `${snap.username}（${roleLabel(snap.role)}）`;
-  label.textContent = snap.username;
-  box.appendChild(label);
-  const out = document.createElement("button");
-  out.type = "button";
-  out.className = "btn-outline btn-sm";
-  out.id = "btnLogout";
-  out.textContent = "退出登录";
-  out.addEventListener("click", () => {
-    Auth.logout(() => XM.post("/auth/logout"));
+
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "account-trigger";
+  trigger.title = `${snap.username}（${roleLabel(snap.role)}）`;
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.innerHTML =
+    `<svg class="account-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">` +
+    `<path fill="currentColor" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z"/></svg>`;
+  const name = document.createElement("span");
+  name.className = "account-name";
+  name.textContent = snap.username;
+  trigger.appendChild(name);
+
+  const menu = document.createElement("div");
+  menu.className = "account-menu";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+
+  const closeMenu = ({ focusTrigger = false } = {}) => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    if (focusTrigger) trigger.focus();
+  };
+
+  // 下拉菜单项：后续新增其它账号操作时在此追加，danger 项显示为红色。
+  const items = [
+    {
+      label: "退出登录",
+      danger: true,
+      onClick: async () => {
+        closeMenu();
+        const confirmed = await UI.confirmDialog({
+          title: "退出登录",
+          bodyHtml: `<p>确定要退出当前账号「${UI.esc(snap.username)}」吗？</p>`,
+          confirmText: "退出登录",
+          danger: true,
+        });
+        if (!confirmed) return;
+        Auth.logout(() => XM.post("/auth/logout"));
+      },
+    },
+  ];
+  for (const item of items) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "account-menu-item" + (item.danger ? " danger" : "");
+    el.setAttribute("role", "menuitem");
+    el.textContent = item.label;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      item.onClick();
+    });
+    menu.appendChild(el);
+  }
+
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = menu.hidden;
+    menu.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
   });
-  box.appendChild(out);
+  document.addEventListener("click", (e) => {
+    if (!box.contains(e.target)) closeMenu();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented) return;
+    if (e.key === "Escape" && !menu.hidden) {
+      // 消费本次 Esc：右侧栏等其它浮层看到 defaultPrevented 后不再跟着关闭
+      e.preventDefault();
+      closeMenu({ focusTrigger: true });
+    }
+  });
+
+  box.append(trigger, menu);
   bar.appendChild(box);
 }
 
