@@ -535,12 +535,12 @@ export const page = {
 
     // 属性管理入口只在有权限时显示并绑定写回调；元数据本身对授权用户可读
     const newFieldBtn = $("#btnNewField");
-    if (Auth.can(Auth.ACTIONS.FIELD_MANAGE)) {
+    const canManage = Auth.can(Auth.ACTIONS.FIELD_MANAGE);
+    newFieldBtn.hidden = !canManage;
+    if (canManage) {
       newFieldBtn.addEventListener("click", () => {
         fieldDialog({ onSaved: () => loadFields() });
       });
-    } else {
-      newFieldBtn.hidden = true;
     }
     $$("[data-field-target]").forEach((button) => {
       button.addEventListener("click", () => {

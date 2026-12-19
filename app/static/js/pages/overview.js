@@ -19,11 +19,11 @@ export const page = {
   async init() {
     // 无店铺时外壳已给出提示并禁用业务按钮，这里不再发起业务查询
     if (ShopContext.currentId() === null) return;
-    // 快捷入口按能力隐藏：访客不出现任何写操作入口
+    // 快捷入口按能力显示：模板默认隐藏写操作入口，仅对授权身份放开
     UI.$$(".quick-actions a[href*='op=']").forEach((link) => {
       const op = new URL(link.href, location.origin).searchParams.get("op");
       const action = QUICK_ACTIONS[op];
-      if (action && !Auth.can(action)) link.hidden = true;
+      link.hidden = !action || !Auth.can(action);
     });
     const safe = (label, p) => p.catch((e) => { UI.apiFail(e, label); return null; });
 

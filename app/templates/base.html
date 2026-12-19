@@ -19,11 +19,11 @@
   </button>
   <a class="brand" href="/"><img class="logo" src="/static/img/icon.png?v=1" alt="">XM-IMS</a>
   <div class="spacer"></div>
-  <a id="syncStatus" class="sync-status" href="/sync">检查同步状态</a>
+  <a id="syncStatus" class="sync-status" href="/sync" hidden>检查同步状态</a>
   <div class="shop-box">
     <label for="shopSelect" class="muted" style="font-size:.85rem;margin:0">店铺</label>
     <select id="shopSelect"></select>
-    <button id="btnNewShop" type="button" class="btn-outline btn-sm">＋ 新建店铺</button>
+    <button id="btnNewShop" type="button" class="btn-outline btn-sm" hidden>＋ 新建店铺</button>
   </div>
 </header>
 <div id="navBackdrop" hidden></div>
@@ -35,11 +35,11 @@
     <a href="/spus" data-nav="spus">SPU</a>
     <a href="/fields" data-nav="fields">自定义属性</a>
     <a href="/movements" data-nav="movements">流水</a>
-    <a href="/history" data-nav="history">历史</a>
+    <a href="/history" data-nav="history" hidden>历史</a>
     <a href="/shops" data-nav="shops">店铺管理</a>
-    <a href="/remote" data-nav="remote">远程连接</a>
-    <a href="/sync" data-nav="sync">数据同步</a>
-    <a href="/settings" data-nav="settings">设置</a>
+    <a href="/remote" data-nav="remote" hidden>远程连接</a>
+    <a href="/sync" data-nav="sync" hidden>数据同步</a>
+    <a href="/settings" data-nav="settings" hidden>设置</a>
   </nav>
   <main class="content fade-in">
     <div id="noShopBox" class="no-shop" hidden>

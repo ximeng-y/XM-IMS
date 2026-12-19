@@ -167,12 +167,12 @@ export const page = {
   async init() {
     // 本页不使用 X-Shop-Id，零店铺时也必须能用
     const createBtn = $("#btnCreateShop");
-    if (Auth.can(Auth.ACTIONS.SHOP_MANAGE)) {
+    const canManage = Auth.can(Auth.ACTIONS.SHOP_MANAGE);
+    createBtn.hidden = !canManage;
+    if (canManage) {
       createBtn.addEventListener("click", async () => {
         await createShopFlow();
       });
-    } else {
-      createBtn.hidden = true;
     }
     ShopsPage.load();
   },

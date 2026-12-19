@@ -10,16 +10,20 @@ let local = ['localhost','127.0.0.1','[::1]','::1'].includes(location.hostname);
 function localOnly() {
   local = false;
   const box = document.getElementById('syncStatus');
-  if (box) {box.textContent = '同步管理仅限本机'; box.removeAttribute('href'); box.removeAttribute('data-state');}
+  if (box) {box.hidden = false; box.textContent = '同步管理仅限本机'; box.removeAttribute('href'); box.removeAttribute('data-state');}
   const link = document.querySelector('[data-nav="sync"]');
   if (link) link.hidden = true;
 }
 
-// 由页面启动入口调用一次：非本机或无维护权限时立即降级显示。
-// 维护入口只看身份能力，不单凭页面 hostname。
+// 由页面启动入口调用一次：模板默认隐藏同步状态与入口，身份确认后按能力显示。
+// 非本机或无维护权限时降级为仅限本机提示；维护入口只看身份能力，不单凭页面 hostname。
 export function initSync() {
   if (!local) { localOnly(); return; }
-  if (!Auth.isRoot()) localOnly();
+  if (!Auth.isRoot()) { localOnly(); return; }
+  const box = document.getElementById('syncStatus');
+  if (box) box.hidden = false;
+  const link = document.querySelector('[data-nav="sync"]');
+  if (link) link.hidden = false;
 }
 
 async function api(method, endpoint, body) {
