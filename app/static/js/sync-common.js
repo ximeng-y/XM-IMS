@@ -10,7 +10,16 @@ let local = ['localhost','127.0.0.1','[::1]','::1'].includes(location.hostname);
 function localOnly() {
   local = false;
   const box = document.getElementById('syncStatus');
-  if (box) {box.textContent = '同步管理仅限本机'; box.removeAttribute('href'); box.removeAttribute('data-state');}
+  if (box) {
+    if (!Auth.isRoot()) {
+      // 非 root 账号没有同步维护权限，顶栏不再展示同步提示
+      box.hidden = true;
+    } else {
+      box.textContent = '同步管理仅限本机';
+      box.removeAttribute('href');
+      box.removeAttribute('data-state');
+    }
+  }
   const link = document.querySelector('[data-nav="sync"]');
   if (link) link.hidden = true;
 }
