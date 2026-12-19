@@ -196,6 +196,17 @@ const PublicConnection = (() => {
       }
     }
 
+    async function closeAfterCancel() {
+      try {
+        const closed = await XM.post("/remote/public/disconnect");
+        renderState(closed.public);
+      } catch (e) {
+        // 补发关闭失败时保留错误提示，避免把仍在自动重连的状态当作已关闭
+        await refreshState();
+        showError(e.display || e.message, e.displayHint);
+      }
+    }
+
     async function saveAndConnect() {
       if (connecting || disconnecting) return;
       const address = addressInput.value.trim();
@@ -207,6 +218,7 @@ const PublicConnection = (() => {
       }
       connecting = true;
       cancelRequested = false;
+      let connectRequested = false;
       showError("");
       updateControls();
       try {
@@ -218,16 +230,21 @@ const PublicConnection = (() => {
           await refreshState();
           return;
         }
+        connectRequested = true;
         const state = await XM.post("/remote/public/connect");
         if (cancelRequested) {
           // 关闭请求可能先于连接请求抵达后端；此时补发关闭确保最终关闭
-          const closed = await XM.post("/remote/public/disconnect");
-          renderState(closed.public);
+          await closeAfterCancel();
           return;
         }
         renderState(state.public);
         UI.ok("公网访问已开启");
       } catch (e) {
+        if (cancelRequested && connectRequested) {
+          // 首次握手失败时后端仍保持连接意图并自动重试，取消后同样需要补发关闭
+          await closeAfterCancel();
+          return;
+        }
         await refreshState();
         if (!cancelRequested) showError(e.display || e.message, e.displayHint);
       } finally {

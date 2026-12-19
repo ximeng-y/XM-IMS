@@ -48,7 +48,7 @@ MODULES = {
     "xm/components/dependency-install": ("/static/js/components/dependency-install.js", 2),
     "xm/components/backup-tools": ("/static/js/components/backup-tools.js", 3),
     "xm/components/shop-access-picker": ("/static/js/components/shop-access-picker.js", 1),
-    "xm/components/public-connection": ("/static/js/components/public-connection.js", 2),
+    "xm/components/public-connection": ("/static/js/components/public-connection.js", 3),
     "xm/pages/login": ("/static/js/pages/login.js", 1),
     "xm/pages/overview": ("/static/js/pages/overview.js", 10),
     "xm/pages/inventory": ("/static/js/pages/inventory.js", 23),
