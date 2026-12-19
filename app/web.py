@@ -20,7 +20,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 # 页面与组件只用稳定名互相导入，版本号集中在这里；任何文件内容有实质改动都必须更新它自己的版本，
 # 只改启动入口的版本不足以让浏览器更新已缓存的子模块。
 MODULES = {
-    "xm/api": ("/static/js/api.js", 8),
+    "xm/api": ("/static/js/api.js", 9),
     "xm/ui": ("/static/js/ui.js", 22),
     "xm/auth": ("/static/js/runtime/auth.js", 3),
     "xm/shop-context": ("/static/js/runtime/shop-context.js", 1),
@@ -48,6 +48,7 @@ MODULES = {
     "xm/components/dependency-install": ("/static/js/components/dependency-install.js", 2),
     "xm/components/backup-tools": ("/static/js/components/backup-tools.js", 3),
     "xm/components/shop-access-picker": ("/static/js/components/shop-access-picker.js", 1),
+    "xm/components/public-connection": ("/static/js/components/public-connection.js", 1),
     "xm/pages/login": ("/static/js/pages/login.js", 1),
     "xm/pages/overview": ("/static/js/pages/overview.js", 10),
     "xm/pages/inventory": ("/static/js/pages/inventory.js", 23),
@@ -61,7 +62,7 @@ MODULES = {
     "xm/pages/shops": ("/static/js/pages/shops.js", 6),
     "xm/pages/sync": ("/static/js/pages/sync.js", 18),
     "xm/pages/settings": ("/static/js/pages/settings.js", 5),
-    "xm/pages/remote": ("/static/js/pages/remote.js", 2),
+    "xm/pages/remote": ("/static/js/pages/remote.js", 3),
     "xm/onboarding/wizard": ("/static/onboarding/wizard.js", 2),
     "xm/onboarding/backup": ("/static/onboarding/backup.js", 6),
     "xm/onboarding/first-use": ("/static/onboarding/first-use.js", 6),
@@ -78,6 +79,7 @@ STYLES = {
     "css/components/right-sidebar": ("/static/css/components/right-sidebar.css", 1),
     "css/components/column-settings": ("/static/css/components/column-settings.css", 2),
     "css/components/progress-view": ("/static/css/components/progress-view.css", 1),
+    "css/components/public-connection": ("/static/css/components/public-connection.css", 1),
     "css/pages/catalog": ("/static/css/pages/catalog.css", 4),
     "css/pages/inventory": ("/static/css/pages/inventory.css", 3),
     "css/pages/movements": ("/static/css/pages/movements.css", 1),
@@ -127,7 +129,8 @@ PAGES = {
              "styles": ("css/components/progress-view", "css/pages/sync", "css/onboarding")},
     "settings": {"module": "xm/pages/settings",
                  "styles": ("css/components/progress-view",)},
-    "remote": {"module": "xm/pages/remote", "styles": ("css/pages/remote",)},
+    "remote": {"module": "xm/pages/remote",
+               "styles": ("css/components/public-connection", "css/pages/remote")},
     "login": {"module": "xm/pages/login", "styles": ("css/pages/login",)},
     "onboarding": {"module": "xm/onboarding/first-use", "styles": ("css/onboarding",)},
 }
