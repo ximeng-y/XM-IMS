@@ -33,7 +33,7 @@ async function api(method, path, body) {
   // 页面设置写请求需要同源标记（新增与删除列设置都不涉及，故所有方法统一带上）
   if (path.startsWith("/view-settings/")) headers["X-XM-View-Settings"] = "1";
   // 远程连接开关属于主机维护：写请求需要同源标记，后端据此拒绝跨站请求
-  if (path === "/remote/lan") headers["X-XM-Remote"] = "1";
+  if (path === "/remote/lan" || path.startsWith("/remote/public/")) headers["X-XM-Remote"] = "1";
   const shopId = ShopContext.currentId();
   if (shopId !== null && !NO_SHOP_PREFIXES.some((p) => path.startsWith(p))) {
     headers["X-Shop-Id"] = String(shopId);

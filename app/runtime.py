@@ -21,6 +21,7 @@ from .errors import ApiError, error_dict
 from .onboarding.backup import BackupOnboarding
 from .onboarding.first_use import FirstUse
 from .remote import RemoteAccessManager
+from .remote.public import PublicConnector
 from .service import update
 from .sync.manager import SyncManager
 from .sync.setup import SyncSetup
@@ -170,8 +171,9 @@ async def lifespan(app):
     app.state.sync_setup = setup
     app.state.onboarding_backup = BackupOnboarding(manager)
     app.state.onboarding_first_use = FirstUse(setup)
-    # 远程入口：每次启动都从关闭开始，不读取上次的开放状态
+    # 远程入口：每次启动都从关闭开始，不读取上次的开放状态；公网连接器只安装不握手
     remote = RemoteAccessManager()
+    remote.attach_public_connector(PublicConnector(remote.dispatch_remote_http))
     app.state.remote = remote
     stop = asyncio.Event()
     task = asyncio.create_task(_run(manager, stop))

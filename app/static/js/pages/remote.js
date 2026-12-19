@@ -1,10 +1,10 @@
-/* 远程连接页：远程账号与店铺授权、内网开放，以及公网区域挂载点。
+/* 远程连接页：远程账号与店铺授权、内网开放，以及公网连接组件挂载。
 
    - 账号能力全部走后端接口：root 可创建/改名/改身份/重置密码/删除，
      admin 只能调整 operator/visitor 的可见店铺；页面不保存权威权限
    - 内网开关只改远程入口监听，不动本机页面与 API；状态与链接以后端
      实际绑定端口为准
-   - 公网区域只保留挂载节点与能力状态，公网握手由后续步骤接入 */
+   - 公网地址、Key 与连接状态由专用公网组件负责；非 root 不创建该组件 */
 "use strict";
 
 import { XM } from "xm/api";
@@ -12,6 +12,7 @@ import { UI, $, $$ } from "xm/ui";
 import { Auth } from "xm/auth";
 import { DeleteFlow } from "xm/components/delete-flow";
 import { ShopAccessPicker } from "xm/components/shop-access-picker";
+import { PublicConnection } from "xm/components/public-connection";
 
 const ROLE_LABEL = { admin: "管理员", operator: "操作员", visitor: "访客" };
 
@@ -20,6 +21,7 @@ const RemotePage = (() => {
   let shopsLoaded = false;
   let accounts = [];
   let lan = null;
+  let publicConnection = null;
 
   const isRoot = () => Auth.isRoot();
   const canManageAccess = () => Auth.can(Auth.ACTIONS.SHOP_ACCESS_MANAGE);
@@ -350,7 +352,6 @@ const RemotePage = (() => {
       const state = await XM.get("/remote/state");
       lan = state.lan;
       renderLan();
-      renderPublic(state.public);
     } catch (e) {
       UI.apiFail(e, "读取远程连接状态失败");
     }
@@ -374,20 +375,6 @@ const RemotePage = (() => {
         toggle.disabled = false;
       }
     });
-  }
-
-  // ---------- 公网区域 ----------
-
-  function renderPublic(publicState) {
-    const box = $("#publicState");
-    if (!box || !publicState) return;
-    if (!publicState.supported) {
-      box.className = "muted";
-      box.textContent = "公网访问暂不可用。";
-      return;
-    }
-    box.className = publicState.enabled ? "" : "muted";
-    box.textContent = publicState.enabled ? "公网访问已开启。" : "公网访问已关闭。";
   }
 
   // ---------- 装配 ----------
@@ -428,7 +415,8 @@ const RemotePage = (() => {
       $("#lanPanel").hidden = false;
       $("#publicPanel").hidden = false;
       bindLan();
-      await loadState();
+      publicConnection = PublicConnection.create($("#publicConnection"));
+      await Promise.all([loadState(), publicConnection.init()]);
     }
   }
 

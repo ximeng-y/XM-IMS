@@ -1,0 +1,42 @@
+/* 公网连接组件：表单、状态、未加密提示与公网链接。
+   样式只作用于 .public-connection 内，复用全站面板、按钮与错误框。 */
+.public-connection [hidden] { display: none !important; }
+
+.pc-form { margin-top: .8rem; }
+.pc-form label { display: block; margin-top: .65rem; margin-bottom: .25rem; font-weight: 600; }
+.pc-form input { margin-bottom: 0; }
+.pc-key-state { margin: .35rem 0 0; font-size: .84rem; }
+.pc-warning {
+  margin: .45rem 0 0;
+  color: var(--warn);
+  font-size: .84rem;
+}
+.pc-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin-top: .85rem;
+}
+.pc-actions button { margin: 0; }
+.pc-status { margin: .7rem 0 0; }
+.pc-status.pc-ok { color: var(--blue-dark); font-weight: 600; }
+.pc-status.pc-warn { color: var(--warn); }
+.public-connection .remote-error { color: var(--danger); }
+.public-connection .result-box { margin-top: .7rem; }
+.public-connection .pc-link {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+  margin-top: .6rem;
+  padding: .5rem .7rem;
+  border: 1px solid var(--line-light);
+  background: var(--blue-pale);
+}
+.pc-link a {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+.pc-link button { margin: 0; }
