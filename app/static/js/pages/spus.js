@@ -193,14 +193,14 @@ export const page = {
       location.href = `/inventory?spu_id=${row.dataset.spu}`;
     });
 
-    // 新建入口按能力隐藏；事件只在有权限时绑定
+    // 新建入口按能力显示；模板默认隐藏，有权限时才绑定事件并显示
     const newBtn = $("#btnNewSpu");
-    if (Auth.can(Auth.ACTIONS.SPU_CREATE)) {
+    const canCreate = Auth.can(Auth.ACTIONS.SPU_CREATE);
+    newBtn.hidden = !canCreate;
+    if (canCreate) {
       newBtn.addEventListener("click", async () => {
         if (await SpuForm.openCreate({ fields: spuFieldsMeta })) loadSpus();
       });
-    } else {
-      newBtn.hidden = true;
     }
 
     // 先取回本页已保存的列设置并应用，首次渲染就是用户上次的顺序

@@ -220,13 +220,11 @@ export const page = {
     $$("[data-open-columns]").forEach((b) =>
       b.addEventListener("click", () => settings.open()));
 
-    // 新建入口按能力隐藏；事件只在有权限时绑定
+    // 新建入口按能力显示；模板默认隐藏，有权限时才绑定事件并显示
     const newBtn = $("#btnNewItem");
-    if (Auth.can(Auth.ACTIONS.SKU_CREATE)) {
-      newBtn.addEventListener("click", openCreateDialog);
-    } else {
-      newBtn.hidden = true;
-    }
+    const canCreate = Auth.can(Auth.ACTIONS.SKU_CREATE);
+    newBtn.hidden = !canCreate;
+    if (canCreate) newBtn.addEventListener("click", openCreateDialog);
     $("#btnFilter").addEventListener("click", () => { offset = 0; loadItems(); });
     $("#fltQ").addEventListener("keydown", (e) => {
       if (e.key === "Enter") { offset = 0; loadItems(); }
