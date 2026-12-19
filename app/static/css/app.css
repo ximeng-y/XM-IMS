@@ -124,21 +124,67 @@ body {
 }
 .topbar button { white-space: nowrap; }
 .topbar .shop-box label { white-space: nowrap; margin: 0; }
-/* 顶栏账号区：远程账号名称与登出入口；本机 root 不显示登出 */
+/* 顶栏账号区：用户图标与账号名称组成下拉菜单触发器；本机 root 不显示 */
 .topbar .account-box {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: .5rem;
   min-width: 0;
+}
+.topbar .account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin: 0;
+  padding: .25rem .4rem;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-soft);
+  font-size: .85rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.topbar .account-trigger:hover {
+  background: var(--blue-pale);
+  color: var(--blue-dark);
+}
+.topbar .account-trigger .account-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
 }
 .topbar .account-box .account-name {
   max-width: 10rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: .85rem;
-  color: var(--ink-soft);
 }
+.topbar .account-menu {
+  position: absolute;
+  top: calc(100% + .35rem);
+  right: 0;
+  min-width: 8.5rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: .25rem 0;
+  z-index: 30;
+}
+.topbar .account-menu[hidden] { display: none; }
+.account-menu-item {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: .45rem .9rem;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-size: .85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.account-menu-item:hover:not(:disabled) { background: var(--blue-pale); color: var(--blue-dark); }
+.account-menu-item.danger { color: var(--danger); }
+.account-menu-item.danger:hover:not(:disabled) { background: #fdf0ef; color: #8f2a27; }
 
 /* 窄屏菜单按钮：三道杠用 CSS 绘制（::before/::after 各一杠），打开时交叉成 ×。
    桌面端不显示，只作为窄屏导航浮层的开关 */
@@ -602,9 +648,10 @@ dialog:has(> .dlg-body > .dlg-form-wide) { width: 32rem; }
   /* 店铺操作移到第一行右侧；宽度随内容，选择框限宽并允许收缩 */
   .topbar .shop-box { order: 1; margin-left: auto; flex: 0 1 auto; min-width: 0; gap: .4rem; }
   .topbar .shop-box select { flex: 0 1 auto; min-width: 4rem; max-width: min(13.75rem, 45vw); }
-  /* 账号区排在店铺操作之后，窄屏时长名称压缩显示 */
-  .topbar .account-box { order: 2; flex: 0 1 auto; min-width: 0; }
-  .topbar .account-box .account-name { max-width: 6rem; }
+  /* 账号区在店铺操作右侧，窄屏只保留用户图标，账号名称收起 */
+  .topbar .account-box { order: 2; flex: 0 0 auto; }
+  .topbar .account-box .account-name { display: none; }
+  .topbar .account-trigger { padding: .35rem; }
 
   /* 导航改为顶栏下方的浮层，打开时覆盖正文，不参与正文占位 */
   .sidenav {
