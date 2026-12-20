@@ -18,13 +18,13 @@ import urllib.request
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from fastapi.staticfiles import StaticFiles
 
 from . import web
 from .api.access import (local_request, remote_request, update_request,
                          view_settings_request)
 from .auth.access import (ENTRY_LOCAL, ENTRY_REMOTE, internal_secret, sign_context)
 from .auth.middleware import request_is_local
+from .http_tuning import VersionedStaticFiles, install_gzip
 from .version import APP_VERSION
 from .errors import error_dict, register_error_handlers
 from .service import update
@@ -229,7 +229,9 @@ def create_web_app(access_mode: str = ACCESS_LOCAL,
 
     app.include_router(web.router)
     app.include_router(proxy)
-    app.mount("/static", StaticFiles(directory=web.STATIC_DIR), name="static")
+    app.mount("/static", VersionedStaticFiles(directory=web.STATIC_DIR), name="static")
+    # 安装在最外层：请求先经此层再进入守卫，响应经守卫返回后统一压缩
+    install_gzip(app)
     return app
 
 
