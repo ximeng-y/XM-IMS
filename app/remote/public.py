@@ -4,8 +4,8 @@
   本模块维护；manager 只读取 connection_status 快照，不直接改私有状态
 - session_id、session_token 与解密后的 Key 只在内存；任何状态快照都不返回
 - 每次程序启动保持 closed/enabled=false，只有用户确认连接才解密并发送 Key
-- 业务请求不阻塞 poll/ack：poll 只负责读取批次、确认心跳与入队，8 个业务
-  任务通过独立连接提交结果；结果提交失败只重传结果，不重执行业务
+- 业务请求不阻塞 poll/ack：poll 读取批次后异步确认心跳并入队，8 个业务任务
+  执行分派，小响应经微批协程合并回传、大响应直通上传；提交失败只重传不重执行
 """
 from __future__ import annotations
 
@@ -38,6 +38,20 @@ CONTROL_TIMEOUT = 20.0
 POLL_TIMEOUT = relay_protocol.POLL_WAIT_SECONDS + 10.0
 RESULTS_TIMEOUT = 60.0
 DISCONNECT_TIMEOUT = 5.0
+
+RESULT_BATCH_ITEM_LIMIT_BYTES = 256 * 1024  # 单条估算超过 256 KiB 视为大响应，直通并发上传
+RESULT_BATCH_MAX_ITEMS = 16  # 单批最多合并结果条数
+RESULT_BATCH_MAX_BYTES = 4 * 1024 * 1024  # 单批估算 JSON 体积上限（远低于中继 32 MiB 限制）
+RESULT_BATCH_WAIT_SECONDS = 0.008  # 并发小响应最长汇聚窗口（8ms）
+RESULT_FLUSHER_COUNT = 2  # 微批发送协程数
+
+
+def _estimate_wire_bytes(wire: dict) -> int:
+    """快速估算单条响应编码后的 JSON 字节数，避免提前序列化。"""
+    size = 256 + len(wire.get("id", "")) + len(wire.get("body_base64", ""))
+    for name, value in wire.get("headers", ()):
+        size += len(name) + len(value) + 8
+    return size
 
 
 def _config_missing_error(message: str, user_hint: str) -> ApiError:
@@ -161,6 +175,11 @@ class _Session:
     queue: asyncio.Queue = field(default_factory=asyncio.Queue)
     abort_event: asyncio.Event = field(default_factory=asyncio.Event)
     abort_error: _SessionLost | None = None
+    ack_tasks: set[asyncio.Task] = field(default_factory=set)
+    result_queue: asyncio.Queue = field(default_factory=asyncio.Queue)
+    result_collect_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    result_carry: tuple[dict, int] | None = None
+    inflight_requests: int = 0
 
 
 class PublicConnector:
@@ -442,6 +461,8 @@ class PublicConnector:
         abort_task = asyncio.create_task(session.abort_event.wait())
         workers = [asyncio.create_task(self._worker(session))
                    for _ in range(BUSINESS_CONCURRENCY)]
+        flushers = [asyncio.create_task(self._result_flusher(session))
+                    for _ in range(RESULT_FLUSHER_COUNT)]
         watch = (poll_task, monitor_task, abort_task)
         try:
             done, _ = await asyncio.wait(set(watch), return_when=asyncio.FIRST_COMPLETED)
@@ -464,7 +485,7 @@ class PublicConnector:
                 lost = session.abort_error
             return lost or _SessionLost(_session_lost_error("connection_lost"))
         finally:
-            all_tasks = list(watch) + workers
+            all_tasks = list(watch) + workers + flushers + list(session.ack_tasks)
             for task in all_tasks:
                 task.cancel()
             await asyncio.gather(*all_tasks, return_exceptions=True)
@@ -486,7 +507,7 @@ class PublicConnector:
                     "connection_lost", "控制 poll 连接中断"))
             try:
                 messages = relay_protocol.parse_poll(data)
-                # 先处理批次内全部心跳，再派发业务任务
+                # 先同步更新心跳期限并异步发出确认，不阻塞同批业务入队与下轮 poll
                 for message in messages:
                     if message.get("type") != "heartbeat":
                         continue
@@ -494,7 +515,9 @@ class PublicConnector:
                     received_at = time.monotonic()
                     session.heartbeat_due = received_at + next_in
                     session.heartbeat_event.set()
-                    await self._ack(session, heartbeat_id)
+                    task = asyncio.create_task(self._ack_async(session, heartbeat_id))
+                    session.ack_tasks.add(task)
+                    task.add_done_callback(session.ack_tasks.discard)
                 for message in messages:
                     kind = message.get("type")
                     if kind == "heartbeat":
@@ -506,6 +529,17 @@ class PublicConnector:
             except ProtocolError:
                 raise _SessionLost(_session_lost_error(
                     "protocol_error", "poll 批次消息不符合协议"))
+
+    async def _ack_async(self, session: _Session, heartbeat_id: str) -> None:
+        try:
+            await self._ack(session, heartbeat_id)
+        except _SessionLost as exc:
+            self._abort_session(session, exc)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("公网心跳确认任务异常", exc_info=True)
+            self._abort_session(session, _SessionLost(_session_lost_error("connection_lost")))
 
     async def _ack(self, session: _Session, heartbeat_id: str) -> None:
         try:
@@ -548,30 +582,98 @@ class PublicConnector:
                 session.queue.task_done()
 
     async def _handle_request(self, session: _Session, request_id: str, request) -> None:
+        session.inflight_requests += 1
         try:
-            response = await asyncio.wait_for(
-                self._dispatch(request), timeout=relay_protocol.BUSINESS_TIMEOUT_SECONDS)
-        except asyncio.TimeoutError:
-            response = _timeout_response()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.warning("公网远程分派失败", exc_info=True)
-            response = _internal_error_response()
-        try:
-            wire = relay_protocol.encode_http_response(request_id, response)
-        except Exception:
-            log.warning("公网响应编码失败", exc_info=True)
-            wire = relay_protocol.encode_http_response(request_id, _internal_error_response())
-        await self._submit_result(session, wire)
+            try:
+                response = await asyncio.wait_for(
+                    self._dispatch(request), timeout=relay_protocol.BUSINESS_TIMEOUT_SECONDS)
+            except asyncio.TimeoutError:
+                response = _timeout_response()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.warning("公网远程分派失败", exc_info=True)
+                response = _internal_error_response()
+            try:
+                wire = relay_protocol.encode_http_response(request_id, response)
+            except Exception:
+                log.warning("公网响应编码失败", exc_info=True)
+                wire = relay_protocol.encode_http_response(request_id, _internal_error_response())
+        finally:
+            session.inflight_requests -= 1
+        approx = _estimate_wire_bytes(wire)
+        if approx > RESULT_BATCH_ITEM_LIMIT_BYTES:
+            # 大响应直通并发上传，避免占用微批通道阻塞小响应
+            await self._submit_batch(session, [wire])
+        else:
+            session.result_queue.put_nowait((wire, approx))
 
-    async def _submit_result(self, session: _Session, wire: dict) -> None:
+    async def _result_flusher(self, session: _Session) -> None:
         while True:
-            if session.transport.closed:
+            # 同一时刻仅由一个发送协程持锁收取和汇聚批次，释放锁后双协程可并发上传
+            async with session.result_collect_lock:
+                if session.result_carry is not None:
+                    wire, size = session.result_carry
+                    session.result_carry = None
+                else:
+                    wire, size = await session.result_queue.get()
+
+                batch = [wire]
+                batch_bytes = size
+
+                # 先非阻塞收取队列中已就绪的小响应
+                while len(batch) < RESULT_BATCH_MAX_ITEMS:
+                    try:
+                        next_wire, next_size = session.result_queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                    if batch_bytes + next_size > RESULT_BATCH_MAX_BYTES:
+                        session.result_carry = (next_wire, next_size)
+                        break
+                    batch.append(next_wire)
+                    batch_bytes += next_size
+
+                # 仅在当前批未满且仍有并发业务在途或排队时短窗口汇聚，单请求零额外等待
+                if (session.result_carry is None
+                        and len(batch) < RESULT_BATCH_MAX_ITEMS
+                        and (session.inflight_requests > 0 or not session.queue.empty())):
+                    deadline = time.monotonic() + RESULT_BATCH_WAIT_SECONDS
+                    while len(batch) < RESULT_BATCH_MAX_ITEMS:
+                        try:
+                            next_wire, next_size = session.result_queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            if session.inflight_requests <= 0 and session.queue.empty():
+                                break
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                break
+                            try:
+                                next_wire, next_size = await asyncio.wait_for(
+                                    session.result_queue.get(), timeout=remaining)
+                            except asyncio.TimeoutError:
+                                break
+                        if batch_bytes + next_size > RESULT_BATCH_MAX_BYTES:
+                            session.result_carry = (next_wire, next_size)
+                            break
+                        batch.append(next_wire)
+                        batch_bytes += next_size
+
+            try:
+                await self._submit_batch(session, batch)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.warning("公网结果批提交异常", exc_info=True)
+
+    async def _submit_batch(self, session: _Session, wires: list[dict]) -> None:
+        if not wires:
+            return
+        while True:
+            if session.transport.closed or session.abort_event.is_set():
                 return
             try:
                 data = await session.transport.request(
-                    "POST", "/results", {"results": [wire]},
+                    "POST", "/results", {"results": wires},
                     token=session.token, timeout=RESULTS_TIMEOUT)
                 relay_protocol.parse_results(data)
                 return
@@ -582,6 +684,15 @@ class PublicConnector:
                         "session_invalid", f"提交结果时会话已失效：{exc.code}")))
                     return
                 if exc.status in (400, 413):
+                    if len(wires) > 1:
+                        log.warning(
+                            "中继拒绝批量响应结果（%s），回退逐条提交 %d 条",
+                            exc.code, len(wires))
+                        for item in wires:
+                            if session.transport.closed or session.abort_event.is_set():
+                                return
+                            await self._submit_batch(session, [item])
+                        return
                     log.warning("中继拒绝响应结果：%s", exc.code)
                     return
             except TransportError:
