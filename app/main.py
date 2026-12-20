@@ -3,11 +3,11 @@
 启动：uvicorn app.main:app --port 8000
 """
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 
 from . import db, web
 from .api.v1 import router as v1_router
 from .errors import register_error_handlers
+from .http_tuning import VersionedStaticFiles, install_gzip
 from .version import APP_VERSION
 from .runtime import lifespan, install
 
@@ -27,9 +27,10 @@ def create_app() -> FastAPI:
     app.include_router(v1_router, prefix="/api/v1")
     # 验证前端：页面路由（web.py）+ 静态资源
     app.include_router(web.router)
-    app.mount("/static", StaticFiles(directory=web.STATIC_DIR), name="static")
+    app.mount("/static", VersionedStaticFiles(directory=web.STATIC_DIR), name="static")
     register_error_handlers(app)
     install(app)
+    install_gzip(app)
     return app
 
 

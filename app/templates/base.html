@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}概览{% endblock %} · XM-IMS</title>
+  <link rel="icon" type="image/png" href="/static/img/icon.png?v=2">
   <link rel="stylesheet" href="/static/vendor/pico.min.css?v=1">
   <link rel="stylesheet" href="/static/css/app.css?v=46">
   {% for style in page_styles %}<link rel="stylesheet" href="{{ style.url }}">
@@ -17,7 +18,7 @@
           aria-controls="primaryNav" aria-expanded="false" aria-label="打开导航菜单">
     <span class="nav-toggle-bars" aria-hidden="true"></span>
   </button>
-  <a class="brand" href="/"><img class="logo" src="/static/img/icon.png?v=1" alt="">XM-IMS</a>
+  <a class="brand" href="/"><img class="logo" src="/static/img/icon.png?v=2" alt="">XM-IMS</a>
   <div class="spacer"></div>
   <a id="syncStatus" class="sync-status" href="/sync" hidden>检查同步状态</a>
   <div class="shop-box">
