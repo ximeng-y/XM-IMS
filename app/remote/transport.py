@@ -26,8 +26,15 @@ CONTROL_POOL_MAX_SIZE = 8
 
 _POLL_SUFFIX = "/poll"
 _CONTROL_POOL_SUFFIXES = frozenset({"/results", "/ack"})
+# 仅 /results 在中继侧幂等（重复提交已完成的 id 会被安全忽略）；
+# /poll 会出队消息、/ack 会消费 heartbeat_id，处理结果不明时不能透明重发
+_IDEMPOTENT_RETRY_SUFFIXES = frozenset({"/results"})
 
-# 复用空闲连接时对端提前断开的常见异常；不包含超时与 TLS 证书校验错误
+# 已确认未向连接写入任何字节的客户端状态异常，任意复用通道均可安全重试
+_UNSENT_RETRYABLE_ERRORS = (http.client.CannotSendRequest,)
+
+# 复用空闲连接时对端提前断开的常见异常；不包含超时与 TLS 证书校验错误，
+# 除 _UNSENT_RETRYABLE_ERRORS 外仅用于幂等可重复提交的端点
 _REUSE_RETRYABLE_ERRORS = (
     http.client.RemoteDisconnected,
     http.client.BadStatusLine,
@@ -85,8 +92,10 @@ class RelayTransport:
         self._port = port
         if self._scheme not in ("http", "https") or not self._host:
             raise TransportError("公网地址不合法")
-        # 同一传输实例复用一份默认 SSLContext，避免重复加载系统根证书并保留 TLS 会话缓存
-        self._ssl_context = ssl.create_default_context() if self._scheme == "https" else None
+        # 同一传输实例在后台请求线程首次建连时按需初始化并复用一份默认 SSLContext，
+        # 避免在主事件循环同步加载系统根证书，同时保留 TLS 会话缓存
+        self._ssl_context: ssl.SSLContext | None = None
+        self._ssl_lock = threading.Lock()
         self._lock = threading.Lock()
         # 记录每个活动请求实际使用的底层 socket；响应阶段连接对象可能已丢弃引用
         self._active: dict[http.client.HTTPConnection, socket.socket | None] = {}
@@ -101,10 +110,24 @@ class RelayTransport:
         with self._lock:
             return self._closed
 
+    def _get_ssl_context(self) -> ssl.SSLContext | None:
+        if self._scheme != "https":
+            return None
+        context = self._ssl_context
+        if context is not None:
+            return context
+        with self._ssl_lock:
+            if self._ssl_context is None:
+                try:
+                    self._ssl_context = ssl.create_default_context()
+                except (OSError, ssl.SSLError, ValueError) as exc:
+                    raise TransportError(f"控制请求失败：{type(exc).__name__}") from exc
+            return self._ssl_context
+
     def _make_connection(self, timeout: float) -> http.client.HTTPConnection:
         if self._scheme == "https":
             return http.client.HTTPSConnection(
-                self._host, self._port, timeout=timeout, context=self._ssl_context)
+                self._host, self._port, timeout=timeout, context=self._get_ssl_context())
         return http.client.HTTPConnection(self._host, self._port, timeout=timeout)
 
     def _acquire_connection(self, suffix: str,
@@ -225,8 +248,17 @@ class RelayTransport:
                         method, CONTROL_PREFIX + suffix, body=body, headers=headers)
                     response = connection.getresponse()
                 except _REUSE_RETRYABLE_ERRORS as exc:
-                    # 仅对复用空闲连接在请求发送或读取响应头阶段遇对端提前断开重试一次
-                    if reused and not self.closed:
+                    # 仅对复用空闲连接在确认未发送，或端点可重复提交（/results）时重试一次；
+                    # /poll 与 /ack 遇到处理结果不明的断线直接抛 TransportError 走会话恢复
+                    can_retry = (
+                        reused
+                        and not self.closed
+                        and (
+                            isinstance(exc, _UNSENT_RETRYABLE_ERRORS)
+                            or suffix in _IDEMPOTENT_RETRY_SUFFIXES
+                        )
+                    )
+                    if can_retry:
                         continue
                     raise TransportError(f"控制请求失败：{type(exc).__name__}") from exc
                 except (OSError, http.client.HTTPException, ssl.SSLError, ValueError) as exc:
