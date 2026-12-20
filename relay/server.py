@@ -79,6 +79,11 @@ class RelayRequestHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "XMRelay/1"
     sys_version = ""
+    # 启用 TCP_NODELAY，避免长连接上小包触发 Nagle + Delayed ACK 延迟
+    disable_nagle_algorithm = True
+    # 不超过 64 KiB 的响应将头部与正文合并为单次写入，减少系统调用与拆包；
+    # 超过阈值继续分段写出，避免大正文在拼接时额外拷贝整块内存
+    _COALESCE_BODY_LIMIT = 64 * 1024
     # 单次读写超时：TLS 握手在首次读取时进行，避免慢速连接长期占用工作线程
     timeout = 30
     # 请求体是否读完、响应是否已开始写出：解析阶段出错时也要有默认值
@@ -286,9 +291,7 @@ class RelayRequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        if body:
-            self.wfile.write(body)
+        self._finish_response(body)
 
     # ---- 请求体读取 -----------------------------------------------------
 
@@ -373,10 +376,27 @@ class RelayRequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         if close or getattr(self, "close_connection", False):
             self.send_header("Connection", "close")
-        self.end_headers()
         # 解析失败时 command 可能还没赋值
-        if getattr(self, "command", None) != "HEAD" and body:
-            self.wfile.write(body)
+        self._finish_response(b"" if getattr(self, "command", None) == "HEAD" else body)
+
+    def _finish_response(self, body: bytes):
+        """结束响应头并写出正文；小响应与头部合并为单次写入。"""
+        if not body:
+            self.end_headers()
+            return
+        if (
+            len(body) <= self._COALESCE_BODY_LIMIT
+            and self.request_version != "HTTP/0.9"
+            and getattr(self, "_headers_buffer", None)
+        ):
+            self._headers_buffer.append(b"\r\n")
+            self._headers_buffer.append(body)
+            payload = b"".join(self._headers_buffer)
+            self._headers_buffer = []
+            self.wfile.write(payload)
+            return
+        self.end_headers()
+        self.wfile.write(body)
 
     def send_error(self, code, message=None, explain=None):
         """替换基类错误路径：它会把含 URL 的请求行写进日志。"""
